@@ -118,9 +118,11 @@ function Assumptions() {
         </span>
         <input
           type="number"
+          inputMode="decimal"
           step="0.1"
           min="0"
           max="20"
+          onFocus={(e) => e.currentTarget.select()}
           value={((inflation.singleRate ?? 0) * 100).toFixed(1)}
           onChange={(e) =>
             setInflation({ singleRate: Math.max(0, Math.min(20, Number(e.target.value))) / 100 })

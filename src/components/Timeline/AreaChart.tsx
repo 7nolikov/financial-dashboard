@@ -6,6 +6,7 @@ import type { SeriesPoint } from '../../state/selectors';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
 import { curveMonotoneX } from '@visx/curve';
+import { SERIES_COLORS } from './palette';
 
 type LinearScale = ReturnType<typeof scaleLinear<number>>;
 type DerivedMilestone = { id: string; monthIndex: number; label: string };
@@ -108,13 +109,15 @@ function formatCompact(n: number | undefined) {
 type SeriesKey = 'income' | 'expense' | 'invest' | 'loans' | 'netWorth' | 'safety';
 type LegendItem = { key: SeriesKey; color: string; label: string; style: 'filled' | 'dashed' };
 
+// Order matters: it is the validated adjacency order of the palette — see
+// src/components/Timeline/palette.ts and docs/DESIGN.md §3.
 const LEGEND: LegendItem[] = [
-  { key: 'netWorth', color: 'bg-indigo-500', label: 'Net Worth', style: 'filled' },
-  { key: 'invest', color: 'bg-sky-500', label: 'Investments', style: 'filled' },
-  { key: 'loans', color: 'bg-amber-600', label: 'Loans', style: 'dashed' },
-  { key: 'income', color: 'bg-emerald-500', label: 'Income', style: 'filled' },
-  { key: 'expense', color: 'bg-rose-500', label: 'Expenses', style: 'filled' },
-  { key: 'safety', color: 'bg-orange-500', label: 'Safety', style: 'dashed' },
+  { key: 'netWorth', color: SERIES_COLORS.netWorth, label: 'Net Worth', style: 'filled' },
+  { key: 'invest', color: SERIES_COLORS.invest, label: 'Investments', style: 'filled' },
+  { key: 'loans', color: SERIES_COLORS.loans, label: 'Loans', style: 'dashed' },
+  { key: 'income', color: SERIES_COLORS.income, label: 'Income', style: 'filled' },
+  { key: 'expense', color: SERIES_COLORS.expense, label: 'Expenses', style: 'filled' },
+  { key: 'safety', color: SERIES_COLORS.safety, label: 'Safety', style: 'dashed' },
 ];
 
 type SeriesVisibility = Record<SeriesKey, boolean>;
@@ -137,15 +140,14 @@ function LegendSwatch({ color, style }: { color: string; style: 'filled' | 'dash
   if (style === 'dashed') {
     return (
       <span
-        className={`inline-block w-3.5 h-[3px] ${color} rounded-full`}
+        className="inline-block w-3.5 h-[3px] rounded-full"
         style={{
-          backgroundImage:
-            'repeating-linear-gradient(90deg, currentColor 0, currentColor 2px, transparent 2px, transparent 4px)',
+          backgroundImage: `repeating-linear-gradient(90deg, ${color} 0, ${color} 2px, transparent 2px, transparent 4px)`,
         }}
       />
     );
   }
-  return <span className={`inline-block w-3 h-3 rounded ${color}`} />;
+  return <span className="inline-block w-3 h-3 rounded" style={{ backgroundColor: color }} />;
 }
 
 export function AreaChart({ onAddData }: { onAddData?: () => void }) {
@@ -210,7 +212,9 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
     left: isMobile ? 46 : 48,
     right: 20,
     top: 12,
-    bottom: isMobile ? 56 : 32,
+    // Bottom must fit two label rows (year ticks + the "Age: …" strip at
+    // y≈35/40) — 32px clipped the Age row on desktop.
+    bottom: isMobile ? 56 : 44,
   };
   const innerW = width - padding.left - padding.right;
   const innerH = height - padding.top - padding.bottom;
@@ -413,7 +417,8 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
     const max = Math.max(...vals, 1);
     return [min, max] as [number, number];
   }, [visible, shown]);
-  const y = scaleLinear<number>({ domain: yDomain, range: [innerH, 0] });
+  // `nice: true` rounds the domain outward so axis ticks land on round € values.
+  const y = scaleLinear<number>({ domain: yDomain, range: [innerH, 0], nice: true });
 
   return (
     <div className="h-full flex flex-col">
@@ -424,16 +429,24 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
         <div className="flex items-center justify-between gap-x-4 gap-y-2 flex-wrap">
           <div className="flex items-center gap-2.5 min-w-0">
             <h2 className="text-base font-semibold text-foreground leading-none">Timeline</h2>
-            <span className="text-[11px] px-2 py-0.5 rounded-md font-semibold bg-muted text-muted-foreground border border-border">
-              {state.inflation.display.seriesMode === 'nominal' ? 'Nominal' : 'Real'} ·{' '}
+            <span
+              className="text-[11px] px-2 py-0.5 rounded-md font-semibold bg-muted text-muted-foreground border border-border whitespace-nowrap"
+              title={
+                state.inflation.display.seriesMode === 'nominal'
+                  ? 'Nominal values — future euros, including inflation'
+                  : 'Real values — adjusted to today’s purchasing power'
+              }
+            >
+              {state.inflation.display.seriesMode === 'nominal' ? 'Future €' : 'Today’s €'} ·{' '}
               {((state.inflation.singleRate ?? 0) * 100).toFixed(1)}% inflation
             </span>
           </div>
 
           {/* Legend — interactive: click any series to show/hide it. Hiding the
               large stock series rescales the axis so the flows become readable.
-              Labels on sm+, color dots on mobile. */}
-          <div className="hidden sm:flex flex-wrap items-center gap-x-1 gap-y-1 shrink-0">
+              One labeled component on every breakpoint (identity is never a
+              bare color dot); scrolls horizontally when it doesn't fit. */}
+          <div className="flex items-center gap-x-1 gap-y-1 min-w-0 max-w-full overflow-x-auto no-scrollbar sm:flex-wrap sm:overflow-visible sm:shrink-0">
             {LEGEND.map(({ key, color, label, style }) => {
               const on = shown[key];
               return (
@@ -444,40 +457,16 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
                   aria-checked={on}
                   onClick={() => toggleSeries(key)}
                   title={on ? `Hide ${label}` : `Show ${label}`}
-                  className={`flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors hover:bg-muted ${
+                  className={`shrink-0 flex items-center gap-1.5 px-2 py-1 rounded-md transition-colors hover:bg-muted ${
                     on ? '' : 'opacity-40'
                   }`}
                 >
                   <LegendSwatch color={color} style={style} />
                   <span
-                    className={`text-[11px] font-medium text-slate-600 ${on ? '' : 'line-through'}`}
+                    className={`text-[11px] font-medium text-slate-600 whitespace-nowrap ${on ? '' : 'line-through'}`}
                   >
                     {label}
                   </span>
-                </button>
-              );
-            })}
-          </div>
-          {/* Mobile-only compact legend — tap a dot to toggle that series. */}
-          <div className="flex sm:hidden items-center gap-1.5 shrink-0">
-            {LEGEND.map(({ key, color, label }) => {
-              const on = shown[key];
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  onClick={() => toggleSeries(key)}
-                  title={on ? `Hide ${label}` : `Show ${label}`}
-                  aria-label={`${on ? 'Hide' : 'Show'} ${label}`}
-                  className="p-0.5"
-                >
-                  <span
-                    className={`inline-block w-2.5 h-2.5 rounded-full ring-1 ring-white shadow-sm ${color} ${
-                      on ? '' : 'opacity-30'
-                    }`}
-                  />
                 </button>
               );
             })}
@@ -510,13 +499,6 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
               }}
             >
               <g transform={`translate(${padding.left},${padding.top})`}>
-                <rect x={0} y={0} width={innerW} height={innerH} fill="url(#chartBg)" />
-                <defs>
-                  <linearGradient id="chartBg" x1="0" x2="0" y1="0" y2="1">
-                    <stop offset="0%" stopColor="#f8faff" />
-                    <stop offset="100%" stopColor="#f1f5f9" />
-                  </linearGradient>
-                </defs>
                 <AxisBottom x={x} innerW={innerW} innerH={innerH} isMobile={isMobile} />
                 <AxisLeft y={y} innerH={innerH} isMobile={isMobile} />
                 <SeriesAreas
@@ -529,6 +511,9 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
                   retirementMonth={retirementMonth}
                 />
                 {shown.netWorth && <ExtremumMarkers x={x} y={y} data={visible} />}
+                {!isEmpty && (
+                  <EndLabels y={y} data={visible} shown={shown} innerW={innerW} innerH={innerH} />
+                )}
                 <Milestones
                   x={x}
                   innerH={innerH}
@@ -554,13 +539,8 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
                 y={padding.top + 2}
                 containerWidth={width}
                 age={`${Math.floor(hovered / 12)}y ${hovered % 12}m`}
-                income={hoveredPoint?.income}
-                expense={hoveredPoint?.expense}
-                loans={hoveredPoint?.loans}
-                invest={hoveredPoint?.invest}
-                netWorth={hoveredPoint?.netWorth}
-                safety={hoveredPoint?.safety}
-                cashFlow={hoveredPoint?.cashFlow}
+                point={hoveredPoint}
+                shown={shown}
                 milestone={milestones.find((m) => m.monthIndex === hovered)?.label}
               />
             )}
@@ -660,19 +640,11 @@ function AxisBottom({
 }
 
 function AxisLeft({ y, innerH, isMobile }: { y: LinearScale; innerH: number; isMobile: boolean }) {
-  const [min = 0, max = 0] = y.domain();
-  const range = max - min;
-
+  // d3's tick generator returns round values inside the (already niced)
+  // domain — €250K, €500K… instead of arbitrary fractions of the data range.
   // Fewer ticks on mobile so larger labels do not collide vertically.
-  const tickCount = isMobile ? 4 : 6;
-  const ticks: number[] = [];
-  if (range > 0) {
-    const step = range / tickCount;
-    for (let i = 0; i <= tickCount; i++) {
-      ticks.push(min + step * i);
-    }
-  }
-  const labelFont = isMobile ? 11 : 11;
+  const ticks = y.ticks(isMobile ? 4 : 6);
+  const labelFont = 11;
 
   return (
     <g>
@@ -737,11 +709,12 @@ function ExtremumMarkers({ x, y, data }: { x: LinearScale; y: LinearScale; data:
         const point = data[ext.index]!;
         const xPos = x(point.m);
         const yPos = y(ext.value);
-        let fillColor = '#f43f5e';
+        // Status palette, not series colors — these dots mean good/bad.
+        let fillColor = '#d03b3b';
         let label = formatCompact(ext.value);
-        if (ext.type === 'peak') fillColor = '#10b981';
+        if (ext.type === 'peak') fillColor = '#0ca30c';
         else if (ext.type === 'savings-depleted') {
-          fillColor = '#e11d48';
+          fillColor = '#d03b3b';
           label = '💸 Depleted';
         }
         return (
@@ -844,16 +817,16 @@ function SeriesAreas({
     <g>
       <defs>
         <linearGradient id="income-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#10b981" stopOpacity="0.05" />
+          <stop offset="0%" stopColor={SERIES_COLORS.income} stopOpacity="0.30" />
+          <stop offset="100%" stopColor={SERIES_COLORS.income} stopOpacity="0.04" />
         </linearGradient>
         <linearGradient id="expense-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.35" />
-          <stop offset="100%" stopColor="#f43f5e" stopOpacity="0.05" />
+          <stop offset="0%" stopColor={SERIES_COLORS.expense} stopOpacity="0.30" />
+          <stop offset="100%" stopColor={SERIES_COLORS.expense} stopOpacity="0.04" />
         </linearGradient>
         <linearGradient id="invest-fill" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="#0ea5e9" stopOpacity="0.40" />
-          <stop offset="100%" stopColor="#0ea5e9" stopOpacity="0.05" />
+          <stop offset="0%" stopColor={SERIES_COLORS.invest} stopOpacity="0.35" />
+          <stop offset="100%" stopColor={SERIES_COLORS.invest} stopOpacity="0.04" />
         </linearGradient>
       </defs>
 
@@ -865,7 +838,7 @@ function SeriesAreas({
           y={y}
           get={(p: { invest: number }) => p.invest}
           color="url(#invest-fill)"
-          stroke="#0284c7"
+          stroke={SERIES_COLORS.invest}
           strokeWidth={1.5}
         />
       )}
@@ -876,7 +849,7 @@ function SeriesAreas({
           y={y}
           get={(p: { income: number }) => p.income}
           color="url(#income-fill)"
-          stroke="#059669"
+          stroke={SERIES_COLORS.income}
           strokeWidth={1.5}
         />
       )}
@@ -887,7 +860,7 @@ function SeriesAreas({
           y={y}
           get={(p: { expense: number }) => p.expense}
           color="url(#expense-fill)"
-          stroke="#e11d48"
+          stroke={SERIES_COLORS.expense}
           strokeWidth={1.5}
         />
       )}
@@ -899,7 +872,7 @@ function SeriesAreas({
           x={toX}
           y={y}
           get={(p: { loans: number }) => p.loans}
-          stroke="#d97706"
+          stroke={SERIES_COLORS.loans}
           dash="4 3"
           strokeWidth={1.5}
         />
@@ -910,7 +883,7 @@ function SeriesAreas({
           x={toX}
           y={y}
           get={(p: { netWorth: number }) => p.netWorth}
-          stroke="#4f46e5"
+          stroke={SERIES_COLORS.netWorth}
           strokeWidth={2.5}
         />
       )}
@@ -920,8 +893,8 @@ function SeriesAreas({
           x={toX}
           y={y}
           get={(p: { safety: number }) => p.safety}
-          stroke="#f97316"
-          dash="2 2"
+          stroke={SERIES_COLORS.safety}
+          dash="6 4"
           strokeWidth={1.5}
         />
       )}
@@ -1087,6 +1060,77 @@ function Line({
   );
 }
 
+/**
+ * Direct end-labels — the name of each visible series at its right edge.
+ *
+ * This is the secondary identity encoding required by the palette validation
+ * (two adjacent pairs sit in the CVD warn band; see palette.ts): a reader who
+ * cannot separate the hues still gets the series name in place, without a
+ * round-trip to the legend. Labels collision-resolve by nudging vertically.
+ */
+function EndLabels({
+  y,
+  data,
+  shown,
+  innerW,
+  innerH,
+}: {
+  y: LinearScale;
+  data: SeriesPoint[];
+  shown: SeriesVisibility;
+  innerW: number;
+  innerH: number;
+}) {
+  const last = data[data.length - 1];
+  if (!last) return null;
+
+  const getters: Record<SeriesKey, (p: SeriesPoint) => number> = {
+    netWorth: (p) => p.netWorth,
+    invest: (p) => p.invest,
+    loans: (p) => p.loans,
+    income: (p) => p.income,
+    expense: (p) => p.expense,
+    safety: (p) => p.safety,
+  };
+
+  const labels = LEGEND.filter((l) => shown[l.key])
+    .map((l) => ({ label: l.label, color: l.color, y: y(getters[l.key](last)) }))
+    .sort((a, b) => a.y - b.y);
+
+  // Push overlapping labels apart (12px line height), clamped to the plot.
+  const minGap = 12;
+  for (let i = 1; i < labels.length; i++) {
+    if (labels[i]!.y - labels[i - 1]!.y < minGap) labels[i]!.y = labels[i - 1]!.y + minGap;
+  }
+  for (let i = labels.length - 1; i >= 0; i--) {
+    const maxY = innerH - 4 - (labels.length - 1 - i) * minGap;
+    if (labels[i]!.y > maxY) labels[i]!.y = maxY;
+  }
+  for (const l of labels) l.y = Math.max(9, l.y);
+
+  return (
+    <g className="pointer-events-none">
+      {labels.map((l) => (
+        <text
+          key={l.label}
+          x={innerW - 4}
+          y={l.y - 4}
+          textAnchor="end"
+          fontSize={10}
+          fontWeight={600}
+          fill={l.color}
+          stroke="white"
+          strokeWidth={3}
+          paintOrder="stroke fill"
+          fontFamily="ui-sans-serif, system-ui, sans-serif"
+        >
+          {l.label}
+        </text>
+      ))}
+    </g>
+  );
+}
+
 function Milestones({
   x,
   innerH,
@@ -1166,7 +1210,9 @@ function Milestones({
 
   return (
     <g className="pointer-events-none">
-      {/* Subtle tick + dot for every milestone in view */}
+      {/* Subtle baseline tick + dot for every milestone in view. Full-height
+          verticals are reserved for FIRE/Retirement so events never read as a
+          fence across the plot; details stay reachable via the hover tooltip. */}
       {visible.map((m) => {
         const xPos = x(m.monthIndex);
         return (
@@ -1174,12 +1220,10 @@ function Milestones({
             <line
               x1={xPos}
               x2={xPos}
-              y1={0}
+              y1={innerH - 14}
               y2={innerH}
               stroke="#cbd5e1"
-              strokeDasharray="3 3"
               strokeWidth={1}
-              opacity={0.6}
             />
             <circle
               cx={xPos}
@@ -1229,60 +1273,68 @@ function HoverTooltip({
   y,
   containerWidth,
   age,
-  income,
-  expense,
-  loans,
-  invest,
-  netWorth,
-  safety,
-  cashFlow,
+  point,
+  shown,
   milestone,
 }: {
   x: number;
   y: number;
   containerWidth: number;
   age: string;
-  income: number | undefined;
-  expense: number | undefined;
-  loans: number | undefined;
-  invest: number | undefined;
-  netWorth: number | undefined;
-  safety: number | undefined;
-  cashFlow: number | undefined;
+  point: SeriesPoint | undefined;
+  shown: SeriesVisibility;
   milestone: string | undefined;
 }) {
   const tooltipWidth = 210;
   const left = x + 8 + tooltipWidth > containerWidth ? x - tooltipWidth - 8 : x + 8;
+
+  const getters: Record<SeriesKey, (p: SeriesPoint) => number> = {
+    netWorth: (p) => p.netWorth,
+    invest: (p) => p.invest,
+    loans: (p) => p.loans,
+    income: (p) => p.income,
+    expense: (p) => p.expense,
+    safety: (p) => p.safety,
+  };
+  // Only visible series — the tooltip mirrors the plot (and the y-axis, which
+  // scales to shown series). Cash Flow is derived and always useful, so it
+  // closes the list with a signed, status-colored value.
+  const rows = LEGEND.filter((l) => shown[l.key]).map((l) => ({
+    label: l.label,
+    color: l.color,
+    value: point ? getters[l.key](point) : undefined,
+  }));
+  const cashFlow = point?.cashFlow;
+
   return (
     <div
       style={{ position: 'absolute', left: Math.max(8, left), top: y, pointerEvents: 'none' }}
-      className="px-3 py-2 rounded-lg border bg-white text-[11px] shadow-lg min-w-[200px]"
+      className="px-3 py-2 rounded-lg border border-border bg-white text-[11px] shadow-lg min-w-[200px]"
     >
-      <div className="font-medium text-slate-800">{age}</div>
+      <div className="font-semibold text-slate-800">{age}</div>
       {milestone ? <div className="text-[10px] text-slate-500 mb-1">📍 {milestone}</div> : null}
-      <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1">
-        <span className="text-emerald-600 font-medium">Income</span>
-        <span className="text-right">{format(income)}</span>
-        <span className="text-rose-600 font-medium">Expenses</span>
-        <span className="text-right">{format(expense)}</span>
-        <span className="text-teal-600 font-medium">Cash Flow</span>
+      <div className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {rows.map((r) => (
+          <React.Fragment key={r.label}>
+            <span className="flex items-center gap-1.5 font-medium text-slate-600">
+              <span
+                className="inline-block w-2 h-2 rounded-sm shrink-0"
+                style={{ backgroundColor: r.color }}
+              />
+              {r.label}
+            </span>
+            <span className="text-right text-slate-800 tabular-nums">{format(r.value)}</span>
+          </React.Fragment>
+        ))}
+        <span className="flex items-center gap-1.5 font-medium text-slate-600">
+          <span className="inline-block w-2 h-2 rounded-sm shrink-0 bg-slate-400" />
+          Cash Flow
+        </span>
         <span
-          className={`text-right ${(cashFlow ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}
+          className={`text-right tabular-nums font-medium ${(cashFlow ?? 0) >= 0 ? 'text-emerald-700' : 'text-rose-600'}`}
         >
           {format(cashFlow)}
         </span>
-        <span className="text-amber-600 font-medium">Loans</span>
-        <span className="text-right">{format(loans)}</span>
-        <span className="text-sky-600 font-medium">Investments</span>
-        <span className="text-right">{format(invest)}</span>
-        <span className="text-indigo-600 font-medium">Net Worth</span>
-        <span
-          className={`text-right ${(netWorth ?? 0) >= 0 ? 'text-emerald-600' : 'text-rose-600'}`}
-        >
-          {format(netWorth)}
-        </span>
-        <span className="text-orange-600 font-medium">Safety</span>
-        <span className="text-right">{format(safety)}</span>
       </div>
     </div>
   );

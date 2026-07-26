@@ -120,13 +120,15 @@ function ModeToggle({
       aria-label="Chart display mode"
       className="inline-flex items-center p-0.5 rounded-lg bg-muted border border-border"
     >
+      {/* "Nominal/Real" is finance jargon in the one always-visible control —
+          the labels say what the numbers mean; tooltips keep the terms. */}
       {(['nominal', 'real'] as const).map((m) => (
         <button
           key={m}
           role="radio"
           aria-checked={mode === m}
           onClick={() => onChange(m)}
-          className={`px-2.5 sm:px-3 h-8 rounded-md text-xs font-semibold capitalize transition-colors ${
+          className={`px-2.5 sm:px-3 h-8 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
             mode === m
               ? 'bg-card text-foreground shadow-sm'
               : 'text-muted-foreground hover:text-foreground'
@@ -137,7 +139,7 @@ function ModeToggle({
               : 'Real — adjusted to today’s purchasing power'
           }
         >
-          {m}
+          {m === 'nominal' ? 'Future €' : 'Today’s €'}
         </button>
       ))}
     </div>

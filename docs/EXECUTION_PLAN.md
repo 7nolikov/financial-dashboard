@@ -81,6 +81,59 @@ Verified with Playwright at 1280px and 390px: switching presets moves the highli
 
 **Files**: `src/components/PresetBar.tsx` (new), `src/App.tsx`, `src/state/store.ts`, `src/components/DataEntry/Panel.tsx`, `tests/state/inflation-mode.test.ts`; removed `src/components/QuickStart.tsx`.
 
+## Phase 16: Expert design rework (July 2026)
+
+Full audit + spec in `docs/DESIGN.md`. Driving goals: pragmatic, visually
+calm, desktop/mobile fit, legible data viz, clear preset navigation, handy
+inputs, easy onboarding. Chart palette is now **validated** (CVD simulation +
+contrast), not eyeballed.
+
+### 16.1 Chart legibility & correctness (`AreaChart.tsx`)
+
+- [x] Replace series palette with the validated set — Net Worth `#4a3aa7`,
+      Investments `#2a78d6`, Loans `#c98500`, Income `#008300`, Expenses
+      `#e34948`. Old green/red pair failed CVD ΔE 5.8 (deutan); old safety
+      orange was 2.8:1 on white. Legend order = adjacency order (part of spec).
+- [x] Safety target becomes a slate dashed **reference line** (threshold, not
+      a categorical series).
+- [x] Direct end-labels on every visible series (secondary encoding for the
+      two warn-band pairs; identity never color-alone).
+- [x] Nice y-axis ticks via `scale.nice()` + `scale.ticks()` (round € values).
+- [x] Mobile legend: labeled scrollable chips replace color-only dots.
+- [x] Tooltip shows only visible series (+ Cash Flow), swatch-led rows.
+- [x] Milestones: keep baseline dots + capped pills; drop per-event
+      full-height dashed lines (FIRE/Retirement own the vertical channel).
+- [x] Drop blue-tinted plot gradient — flat card surface, recessive grid.
+
+### 16.2 Snapshot rail (`OverviewCard.tsx`)
+
+- [x] KPI dots adopt the chart palette (one color per entity, everywhere).
+- [x] KPI values wear foreground ink; color reserved for true status
+      (negative values).
+
+### 16.3 Data entry (`EditPlanDrawer`, `DataEntry/Panel`, `SettingsPanel`)
+
+- [x] Kill `lg:grid-cols-4/5` inside the 576px drawer — forms are
+      `grid-cols-1 sm:grid-cols-2`.
+- [x] Remove the duplicate "Financial Data Entry" banner; compact Clear-all row.
+- [x] Numeric inputs: `inputMode="decimal"` + select-all on focus.
+- [x] Panel styling moved onto design tokens (neutral cards, token borders).
+
+### 16.4 Onboarding & navigation
+
+- [x] RealityCheck splash only when the store is empty — returning users with
+      a plan land straight on the dashboard.
+- [x] Preset rename "Loaner" → "Student" + one-line `title` tooltips on every
+      preset chip.
+- [x] Mode toggle relabeled "Future €" / "Today's €" (tooltips keep
+      nominal/real terminology).
+
+### 16.5 Verification
+
+- [x] TypeScript, ESLint, unit tests, production build all green.
+- [x] Playwright screenshots at 1280px and 390px; desktop fits viewport
+      (`scrollHeight === innerHeight`).
+
 ## Launch checklist (manual)
 
 - [ ] Verify production deploy at https://7nolikov.dev/financial-dashboard/
@@ -95,16 +148,19 @@ Seed channels: r/personalfinance, r/fire, r/europeanfire, X, LinkedIn, Hacker Ne
 
 ## Backlog
 
-| Task                                        | Impact | Effort |
-| ------------------------------------------- | ------ | ------ |
-| Scorecard image export (OverviewCard → PNG) | HIGH   | LOW    |
-| Dynamic OG image per shared link            | HIGH   | HIGH   |
-| Currency selector (EUR/USD/GBP)             | MEDIUM | MEDIUM |
-| "Compare to peers" benchmark overlay        | HIGH   | MEDIUM |
-| Guided onboarding tour                      | MEDIUM | MEDIUM |
-| Focus trap for ShareModal/HelpModal         | MEDIUM | LOW    |
-| Dark mode toggle UI (infra exists)          | LOW    | LOW    |
-| E2E tests in CI                             | LOW    | LOW    |
+| Task                                                                                     | Impact | Effort |
+| ---------------------------------------------------------------------------------------- | ------ | ------ |
+| Scorecard image export (OverviewCard → PNG)                                              | HIGH   | LOW    |
+| Dynamic OG image per shared link                                                         | HIGH   | HIGH   |
+| Currency selector (EUR/USD/GBP)                                                          | MEDIUM | MEDIUM |
+| "Compare to peers" benchmark overlay                                                     | HIGH   | MEDIUM |
+| Guided onboarding tour                                                                   | MEDIUM | MEDIUM |
+| Focus trap for ShareModal/HelpModal                                                      | MEDIUM | LOW    |
+| Dark mode toggle UI (infra exists; validated dark chart palette ready in DESIGN.md refs) | LOW    | LOW    |
+| E2E tests in CI                                                                          | LOW    | LOW    |
+| Undo toast for "Start fresh" / "Clear all"                                               | MEDIUM | LOW    |
+| In-place editing of drawer list items                                                    | MEDIUM | MEDIUM |
+| In-app "how is FIRE calculated?" explainer                                               | MEDIUM | LOW    |
 
 ## Verification (Pass 7 — June 2026, incl. Phase 15)
 

@@ -40,8 +40,19 @@ const CRISIS_STATS = [
 ];
 
 export function RealityCheck() {
+  // First contact only: a returning user who already built a plan should land
+  // on their dashboard, not behind the crisis splash again. The empty-store
+  // check is evaluated once on mount so the splash doesn't pop in mid-session
+  // when someone clears their data (they get it on the next fresh visit).
   const [dismissed, setDismissed] = React.useState(() => {
-    return sessionStorage.getItem('flt-reality-dismissed') === '1';
+    if (sessionStorage.getItem('flt-reality-dismissed') === '1') return true;
+    const s = useStore.getState();
+    const hasPlan =
+      s.incomes.length > 0 ||
+      s.expenses.length > 0 ||
+      s.investments.length > 0 ||
+      s.loans.length > 0;
+    return hasPlan;
   });
   const [currentStat, setCurrentStat] = React.useState(0);
   const loadPreset = useStore((s) => s.loadPreset);

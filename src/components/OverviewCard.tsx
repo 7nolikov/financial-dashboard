@@ -2,6 +2,7 @@ import React from 'react';
 import { useStore } from '../state/store';
 import { useSeries } from '../state/SeriesContext';
 import { buildShareURL } from '../lib/sharing';
+import { SERIES_COLORS } from './Timeline/palette';
 
 function fmt(n: number): string {
   if (Math.abs(n) >= 1_000_000) return `€${(n / 1_000_000).toFixed(1)}M`;
@@ -238,48 +239,42 @@ export function OverviewCard() {
         </div>
 
         {/* 6 core financial KPIs — the dashboard for everyone */}
+        {/* Dots wear the chart series colors (one color per entity everywhere);
+            values wear ink — color on a number is reserved for true status
+            (negative = trouble). */}
         <div className="grid grid-cols-3 lg:grid-cols-2 divide-x divide-y divide-slate-100 border-b border-slate-100">
-          <Kpi
-            label="Income"
-            value={fmt(monthlyIncome)}
-            sub="/month"
-            color="text-emerald-600"
-            dot="bg-emerald-500"
-          />
+          <Kpi label="Income" value={fmt(monthlyIncome)} sub="/month" dot={SERIES_COLORS.income} />
           <Kpi
             label="Expenses"
             value={fmt(monthlyExpense)}
             sub="/month"
-            color="text-rose-600"
-            dot="bg-rose-500"
+            dot={SERIES_COLORS.expense}
           />
           <Kpi
             label="Net Worth"
             value={fmt(currentNetWorth)}
             sub={currentNetWorth >= 0 ? 'Positive' : 'Negative'}
-            color={currentNetWorth >= 0 ? 'text-indigo-600' : 'text-rose-600'}
-            dot="bg-indigo-500"
+            dot={SERIES_COLORS.netWorth}
+            negative={currentNetWorth < 0}
           />
           <Kpi
             label="Investments"
             value={fmt(currentInvestments)}
             sub="Total portfolio"
-            color="text-sky-600"
-            dot="bg-sky-500"
+            dot={SERIES_COLORS.invest}
           />
           <Kpi
             label="Loans"
             value={fmt(monthlyLoans)}
             sub="Outstanding"
-            color={monthlyLoans > 0 ? 'text-amber-600' : 'text-slate-400'}
-            dot="bg-amber-500"
+            dot={SERIES_COLORS.loans}
           />
           <Kpi
             label="Cash Flow"
             value={fmtSigned(monthlyCashFlow)}
             sub="/month"
-            color={monthlyCashFlow >= 0 ? 'text-emerald-600' : 'text-rose-600'}
-            dot="bg-teal-500"
+            dot="#94a3b8"
+            negative={monthlyCashFlow < 0}
           />
         </div>
 
@@ -374,24 +369,28 @@ function Kpi({
   label,
   value,
   sub,
-  color,
   dot,
+  negative = false,
 }: {
   label: string;
   value: string;
   sub?: string;
-  color: string;
   dot: string;
+  negative?: boolean;
 }) {
   return (
     <div className="px-3 py-3">
       <div className="flex items-center gap-1.5 mb-1">
-        <span className={`inline-block w-2 h-2 rounded-full ${dot}`} />
+        <span className="inline-block w-2 h-2 rounded-full" style={{ backgroundColor: dot }} />
         <span className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">
           {label}
         </span>
       </div>
-      <div className={`text-lg font-black leading-none ${color}`}>{value}</div>
+      <div
+        className={`text-lg font-bold leading-none ${negative ? 'text-rose-600' : 'text-slate-900'}`}
+      >
+        {value}
+      </div>
       {sub && <div className="text-[11px] text-slate-400 mt-1 leading-none">{sub}</div>}
     </div>
   );

@@ -23,84 +23,75 @@ export function DataEntryPanel() {
   }
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-800">Financial Data Entry</h2>
-            <p className="text-xs sm:text-sm text-slate-600 mt-1">
-              Add and manage your financial information
-            </p>
+    // The drawer already says "Edit your plan" — no second banner. Select-all
+    // on focus makes fixing a prefilled number one keystroke instead of five.
+    <div
+      className="h-full flex flex-col"
+      onFocusCapture={(e) => {
+        const t = e.target;
+        if (t instanceof HTMLInputElement && t.type === 'number') t.select();
+      }}
+    >
+      {/* Tabs + compact clear-all row */}
+      <div className="bg-card border-b border-border">
+        <div className="flex flex-wrap items-center gap-1 p-2">
+          <div className="flex flex-wrap gap-1 flex-1 min-w-0">
+            <TabButton
+              active={tab === 'income'}
+              onClick={() => setTab('income')}
+              title="Add monthly pay or other income"
+            >
+              <span className="hidden sm:inline">💰 Income</span>
+              <span className="sm:hidden">💰</span>
+            </TabButton>
+            <TabButton
+              active={tab === 'expense'}
+              onClick={() => setTab('expense')}
+              title="Add bills and other costs"
+            >
+              <span className="hidden sm:inline">💸 Expenses</span>
+              <span className="sm:hidden">💸</span>
+            </TabButton>
+            <TabButton
+              active={tab === 'investment'}
+              onClick={() => setTab('investment')}
+              title="Add investment contributions and rates"
+            >
+              <span className="hidden sm:inline">📈 Investments</span>
+              <span className="sm:hidden">📈</span>
+            </TabButton>
+            <TabButton
+              active={tab === 'loan'}
+              onClick={() => setTab('loan')}
+              title="Add loans and debt (mortgage, student, car, etc.)"
+            >
+              <span className="hidden sm:inline">🏦 Loans</span>
+              <span className="sm:hidden">🏦</span>
+            </TabButton>
+            <TabButton
+              active={tab === 'retirement'}
+              onClick={() => setTab('retirement')}
+              title="Set retirement age and withdrawal %"
+            >
+              <span className="hidden sm:inline">🏖️ Retirement</span>
+              <span className="sm:hidden">🏖️</span>
+            </TabButton>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-xs text-slate-400 hidden sm:inline">
-              Switch profiles from the scenario bar on the dashboard
-            </span>
-            <div className="flex gap-2">
-              <button
-                onClick={handleClearAll}
-                className={`px-3 sm:px-4 py-2 border rounded-lg transition-all text-xs sm:text-sm font-medium whitespace-nowrap ${
-                  confirmClear
-                    ? 'bg-red-600 text-white border-red-600 hover:bg-red-700'
-                    : 'border-red-300 text-red-600 hover:bg-red-50 hover:border-red-400'
-                }`}
-                title={
-                  confirmClear
-                    ? 'Click again to confirm — this cannot be undone'
-                    : 'Clear all data and start from scratch'
-                }
-              >
-                {confirmClear ? '⚠️ Confirm Clear?' : 'Clear All'}
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Tabs */}
-      <div className="bg-white border-b border-slate-200">
-        <div className="flex flex-wrap gap-1 p-2">
-          <TabButton
-            active={tab === 'income'}
-            onClick={() => setTab('income')}
-            title="Add monthly pay or other income"
+          <button
+            onClick={handleClearAll}
+            className={`shrink-0 px-3 py-2 border rounded-lg transition-all text-xs font-medium whitespace-nowrap ${
+              confirmClear
+                ? 'bg-red-600 text-white border-red-600 hover:bg-red-700'
+                : 'border-red-300 text-red-600 hover:bg-red-50 hover:border-red-400'
+            }`}
+            title={
+              confirmClear
+                ? 'Click again to confirm — this cannot be undone'
+                : 'Clear all data and start from scratch'
+            }
           >
-            <span className="hidden sm:inline">💰 Income</span>
-            <span className="sm:hidden">💰</span>
-          </TabButton>
-          <TabButton
-            active={tab === 'expense'}
-            onClick={() => setTab('expense')}
-            title="Add bills and other costs"
-          >
-            <span className="hidden sm:inline">💸 Expenses</span>
-            <span className="sm:hidden">💸</span>
-          </TabButton>
-          <TabButton
-            active={tab === 'investment'}
-            onClick={() => setTab('investment')}
-            title="Add investment contributions and rates"
-          >
-            <span className="hidden sm:inline">📈 Investments</span>
-            <span className="sm:hidden">📈</span>
-          </TabButton>
-          <TabButton
-            active={tab === 'loan'}
-            onClick={() => setTab('loan')}
-            title="Add loans and debt (mortgage, student, car, etc.)"
-          >
-            <span className="hidden sm:inline">🏦 Loans</span>
-            <span className="sm:hidden">🏦</span>
-          </TabButton>
-          <TabButton
-            active={tab === 'retirement'}
-            onClick={() => setTab('retirement')}
-            title="Set retirement age and withdrawal %"
-          >
-            <span className="hidden sm:inline">🏖️ Retirement</span>
-            <span className="sm:hidden">🏖️</span>
-          </TabButton>
+            {confirmClear ? '⚠️ Confirm?' : 'Clear all'}
+          </button>
         </div>
       </div>
 
@@ -137,32 +128,22 @@ function TabButton(
   );
 }
 
+// One neutral card for every category — the emoji + title carry identity; four
+// competing pastel washes inside a 576px drawer read as noise, not structure.
+// `color` is kept in the signature so call sites stay untouched.
 function FormCard({
   icon,
   title,
   subtitle,
-  color,
   children,
 }: React.PropsWithChildren<{ icon: string; title: string; subtitle: string; color: string }>) {
-  const colorMap: Record<string, string> = {
-    blue: 'bg-indigo-50 border-indigo-200 text-indigo-800 text-indigo-700',
-    red: 'bg-rose-50 border-rose-200 text-rose-800 text-rose-700',
-    emerald: 'bg-emerald-50 border-emerald-200 text-emerald-800 text-emerald-700',
-    violet: 'bg-violet-50 border-violet-200 text-violet-800 text-violet-700',
-  };
-  const [bg, border, titleColor, subtitleColor] = colorMap[color]?.split(' ') ?? [
-    'bg-slate-50',
-    'border-slate-200',
-    'text-slate-800',
-    'text-slate-700',
-  ];
   return (
-    <div className={`${bg} rounded-xl p-4 border ${border}`}>
-      <h3 className={`text-lg font-semibold ${titleColor} mb-1 flex items-center gap-2`}>
+    <div className="bg-muted/40 rounded-xl p-4 border border-border">
+      <h3 className="text-base font-semibold text-foreground mb-1 flex items-center gap-2">
         <span className="text-xl">{icon}</span>
         {title}
       </h3>
-      <p className={`text-sm ${subtitleColor} mb-4`}>{subtitle}</p>
+      <p className="text-xs text-muted-foreground mb-4">{subtitle}</p>
       {children}
     </div>
   );
@@ -214,7 +195,7 @@ function IncomeTab() {
         subtitle="Add monthly income sources (salary, freelance, dividends, etc.)"
         color="blue"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">Label</label>
             <input
@@ -228,6 +209,7 @@ function IncomeTab() {
             <label className="text-sm font-medium text-slate-700">Monthly Amount (€)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="3500"
               min="0"
@@ -239,6 +221,7 @@ function IncomeTab() {
             <label className="text-sm font-medium text-slate-700">Start Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="22"
               min="0"
@@ -251,6 +234,7 @@ function IncomeTab() {
             <label className="text-sm font-medium text-slate-700">End Age (optional)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="65"
               min="0"
@@ -339,7 +323,7 @@ function ExpenseTab() {
         subtitle="Add monthly expenses (rent, utilities, groceries, etc.)"
         color="red"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">Label</label>
             <input
@@ -353,6 +337,7 @@ function ExpenseTab() {
             <label className="text-sm font-medium text-slate-700">Monthly Amount (€)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="1200"
               min="0"
@@ -364,6 +349,7 @@ function ExpenseTab() {
             <label className="text-sm font-medium text-slate-700">Start Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="22"
               min="0"
@@ -376,6 +362,7 @@ function ExpenseTab() {
             <label className="text-sm font-medium text-slate-700">End Age (optional)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="65"
               min="0"
@@ -469,7 +456,7 @@ function InvestmentTab() {
         subtitle="Add monthly investment contributions (pension fund, ETF, index funds, etc.)"
         color="emerald"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">Label</label>
             <input
@@ -483,6 +470,7 @@ function InvestmentTab() {
             <label className="text-sm font-medium text-slate-700">Monthly Contribution (€)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="500"
               min="0"
@@ -494,6 +482,7 @@ function InvestmentTab() {
             <label className="text-sm font-medium text-slate-700">Expected APR %</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               step="0.1"
               min="0"
@@ -507,6 +496,7 @@ function InvestmentTab() {
             <label className="text-sm font-medium text-slate-700">Start Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="22"
               min="0"
@@ -519,6 +509,7 @@ function InvestmentTab() {
             <label className="text-sm font-medium text-slate-700">End Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="65"
               min="0"
@@ -619,7 +610,7 @@ function LoanTab() {
         subtitle="Track mortgages, student loans, car loans, credit cards and more"
         color="violet"
       >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">Label</label>
             <input
@@ -648,6 +639,7 @@ function LoanTab() {
             <label className="text-sm font-medium text-slate-700">Principal (€)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="10000"
               min="0"
@@ -659,6 +651,7 @@ function LoanTab() {
             <label className="text-sm font-medium text-slate-700">Monthly Payment (€)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="200"
               min="0"
@@ -670,6 +663,7 @@ function LoanTab() {
             <label className="text-sm font-medium text-slate-700">Interest Rate (APR %)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               step="0.1"
               min="0"
@@ -683,6 +677,7 @@ function LoanTab() {
             <label className="text-sm font-medium text-slate-700">Start Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="22"
               min="0"
@@ -691,10 +686,11 @@ function LoanTab() {
               onChange={(e) => setStartAge(Number(e.target.value))}
             />
           </div>
-          <div className="space-y-2 sm:col-span-2 lg:col-span-1">
+          <div className="space-y-2">
             <label className="text-sm font-medium text-slate-700">End Age (optional)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               placeholder="32"
               min="0"
@@ -704,8 +700,8 @@ function LoanTab() {
             />
           </div>
         </div>
-        <div className="mt-4 p-3 bg-violet-100 rounded-lg border border-violet-200">
-          <p className="text-xs text-violet-800 font-medium">
+        <div className="mt-4 p-3 bg-card rounded-lg border border-border">
+          <p className="text-xs text-muted-foreground font-medium">
             💡 Monthly payment is subtracted from cash flow each month the loan is active. The
             balance curve shows remaining principal.
           </p>
@@ -775,6 +771,7 @@ function RetirementTab() {
             <label className="text-sm font-medium text-slate-700">Retirement Age</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               min="50"
               max="100"
@@ -788,6 +785,7 @@ function RetirementTab() {
             <label className="text-sm font-medium text-slate-700">Annual Withdrawal Rate (%)</label>
             <input
               type="number"
+              inputMode="decimal"
               className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
               step="0.1"
               min="0"
@@ -799,8 +797,8 @@ function RetirementTab() {
             <p className="text-xs text-slate-500">% of portfolio withdrawn each year</p>
           </div>
         </div>
-        <div className="mt-4 p-3 bg-violet-100 rounded-lg border border-violet-200">
-          <p className="text-xs text-violet-800 font-medium">
+        <div className="mt-4 p-3 bg-card rounded-lg border border-border">
+          <p className="text-xs text-muted-foreground font-medium">
             💡 Common rates: <strong>3–4%</strong> (conservative, 30+ yr horizon) •{' '}
             <strong>4–5%</strong> (moderate) • <strong>5%+</strong> (aggressive)
           </p>

@@ -7,13 +7,13 @@ import { useStore, type PresetName } from '../state/store';
  * the chart keeps the screen.
  */
 
-const PRESETS: { key: PresetName; label: string; icon: string }[] = [
-  { key: 'worker', label: 'Worker', icon: '👷' },
-  { key: 'investor', label: 'Investor', icon: '📈' },
-  { key: 'businessman', label: 'Business', icon: '💼' },
-  { key: 'loaner', label: 'Loaner', icon: '🎓' },
-  { key: 'gig', label: 'Gig', icon: '🛵' },
-  { key: 'average', label: 'Avg EU', icon: '😰' },
+const PRESETS: { key: PresetName; label: string; icon: string; hint: string }[] = [
+  { key: 'worker', label: 'Worker', icon: '👷', hint: 'Steady salary, modest savings' },
+  { key: 'investor', label: 'Investor', icon: '📈', hint: 'Salary + aggressive ETF investing' },
+  { key: 'businessman', label: 'Business', icon: '💼', hint: 'High but volatile business income' },
+  { key: 'loaner', label: 'Student', icon: '🎓', hint: 'First job, paying down a student loan' },
+  { key: 'gig', label: 'Gig', icon: '🛵', hint: 'Gig work, no pension, irregular income' },
+  { key: 'average', label: 'Avg EU', icon: '😰', hint: 'The average European reality in 2026' },
 ];
 
 export function ScenarioBar({ onStartFresh }: { onStartFresh: () => void }) {
@@ -32,13 +32,14 @@ export function ScenarioBar({ onStartFresh }: { onStartFresh: () => void }) {
         aria-label="Financial scenario presets"
         className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-1 px-1 py-0.5"
       >
-        {PRESETS.map(({ key, label, icon }) => {
+        {PRESETS.map(({ key, label, icon, hint }) => {
           const active = activePreset === key;
           return (
             <button
               key={key}
               role="radio"
               aria-checked={active}
+              title={hint}
               onClick={() => loadPreset(key)}
               className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-sm font-semibold transition-colors ${
                 active

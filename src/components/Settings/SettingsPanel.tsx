@@ -37,28 +37,26 @@ export function SettingsPanel() {
   };
 
   return (
-    <div className="h-full flex flex-col">
-      {/* Header */}
-      <div className="bg-slate-50 px-5 py-4 border-b border-slate-200">
-        <div>
-          <h2 className="text-lg sm:text-xl font-bold text-slate-800">Settings & Configuration</h2>
-          <p className="text-xs sm:text-sm text-slate-600 mt-1">
-            Configure safety savings and investment defaults
-          </p>
-        </div>
-      </div>
-
+    // The drawer is 576px wide — cards stack in one column; two side-by-side
+    // columns here would be ~260px each. Select-all on focus for number inputs.
+    <div
+      className="h-full flex flex-col"
+      onFocusCapture={(e) => {
+        const t = e.target;
+        if (t instanceof HTMLInputElement && t.type === 'number') t.select();
+      }}
+    >
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-3 sm:p-4 lg:p-6">
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
+      <div className="flex-1 overflow-y-auto p-3 sm:p-4">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6">
           {/* Safety Savings */}
           <div className="space-y-6">
-            <div className="bg-indigo-50 rounded-xl p-6 border border-indigo-200">
-              <h3 className="text-lg font-semibold text-indigo-800 mb-2 flex items-center gap-2">
+            <div className="bg-muted/40 rounded-xl p-4 border border-border">
+              <h3 className="text-base font-semibold text-foreground mb-1 flex items-center gap-2">
                 <span className="text-xl">🛡️</span>
                 Safety Savings Rules
               </h3>
-              <p className="text-sm text-indigo-700 mb-4">
+              <p className="text-xs text-muted-foreground mb-4">
                 Define emergency fund targets for different life stages. The chart will show when
                 you have enough savings to cover your expenses.
               </p>
@@ -77,6 +75,7 @@ export function SettingsPanel() {
                   <label className="text-sm font-medium text-slate-700">Months of Coverage</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                     placeholder="6"
                     min="1"
@@ -89,6 +88,7 @@ export function SettingsPanel() {
                   <label className="text-sm font-medium text-slate-700">Monthly Expenses (€)</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                     placeholder="3000"
                     min="0"
@@ -100,6 +100,7 @@ export function SettingsPanel() {
                   <label className="text-sm font-medium text-slate-700">Start Age</label>
                   <input
                     type="number"
+                    inputMode="decimal"
                     className="w-full border border-slate-300 px-3 py-2 rounded-lg text-sm focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all"
                     placeholder="25"
                     min="0"
@@ -173,12 +174,12 @@ export function SettingsPanel() {
 
           {/* Investment Settings */}
           <div className="space-y-6">
-            <div className="bg-green-50 rounded-xl p-6 border border-green-200">
-              <h3 className="text-lg font-semibold text-green-800 mb-2 flex items-center gap-2">
+            <div className="bg-muted/40 rounded-xl p-4 border border-border">
+              <h3 className="text-base font-semibold text-foreground mb-1 flex items-center gap-2">
                 <span className="text-xl">📈</span>
                 Investment Defaults
               </h3>
-              <p className="text-sm text-green-700 mb-4">
+              <p className="text-xs text-muted-foreground mb-4">
                 Set the default expected return rate for new investments. This helps estimate
                 long-term growth.
               </p>
@@ -191,6 +192,7 @@ export function SettingsPanel() {
                   <div className="flex items-center gap-3">
                     <input
                       type="number"
+                      inputMode="decimal"
                       step="0.1"
                       min="0"
                       max="50"
@@ -215,7 +217,7 @@ export function SettingsPanel() {
                   </div>
                 </div>
 
-                <div className="bg-white rounded-lg p-4 border border-green-100">
+                <div className="bg-card rounded-lg p-4 border border-border">
                   <h4 className="font-medium text-slate-800 mb-2">💡 Historical Context</h4>
                   <div className="text-sm text-slate-600 space-y-1">
                     <div>
@@ -236,8 +238,8 @@ export function SettingsPanel() {
             </div>
 
             {/* Quick Tips */}
-            <div className="bg-slate-50 rounded-xl p-6 border border-slate-200">
-              <h3 className="text-lg font-semibold text-slate-800 mb-2 flex items-center gap-2">
+            <div className="bg-muted/40 rounded-xl p-4 border border-border">
+              <h3 className="text-base font-semibold text-foreground mb-1 flex items-center gap-2">
                 <span className="text-xl">💡</span>
                 Quick Tips
               </h3>
