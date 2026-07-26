@@ -134,6 +134,71 @@ contrast), not eyeballed.
 - [x] Playwright screenshots at 1280px and 390px; desktop fits viewport
       (`scrollHeight === innerHeight`).
 
+## Phase 17: Expert data rework (July 2026)
+
+Full audit + spec in `docs/DATA_DESIGN.md`. Driving goals: pragmatic and
+realistic data, presets as clearly distinct extremal archetypes, real economic
+factors (recorded EU inflation, net-of-tax salaries, state pensions,
+2026-vintage rates), and a chart whose default view reads instantly. The
+audit found the engine and presets disagreed about what the numbers even
+meant — three different loan-payment conventions, phantom double-counted
+salaries, "Net Worth" that was only cash.
+
+### 17.1 Engine correctness (`selectors.ts`)
+
+- [x] **Loan payments hit cash flow.** The engine ignored `monthlyPayment`
+      entirely (while the Loan form promised the opposite); presets papered
+      over it in three inconsistent ways. Payments are contractual nominal,
+      start one month after the loan, stop at payoff with a partial final
+      payment, and are included in shortfall coverage. New `debtService`
+      field on `SeriesPoint`.
+- [x] **True net worth.** Hero series is now cash + investments − debt (was:
+      cash only). Depletion/warning flags still key off cash, so debt-driven
+      negative net worth paints a danger wash without claiming "depleted".
+- [x] Extracted `amortizedBalance()`; `loanPaymentsForMonth()` derives the
+      exact partial final payment from the running balance.
+
+### 17.2 Preset data rework (`src/state/presets.ts`, new module)
+
+- [x] Six presets rebuilt as extremal archetypes with one consistent
+      convention set (monthly, net-of-tax, 2026-€, `until()` boundaries — no
+      overlap month; see DATA_DESIGN §2): steady worker (FIRE 64, grade B),
+      FIRE extremist (FI at 37, quits at 45), founder (−€70K valley at 32,
+      €400K exit at 50 — exercises `one_time` + `principal`), indebted
+      graduate (−€50K at 24, positive by 33), gig worker (depletes ~85),
+      median European (depletes ~87). Wealth-at-67 strictly ordered.
+- [x] State pension in every preset (€950–1,800 net, scaled to contribution
+      record); salary phases segmented and non-overlapping; removed the
+      investor's double-counted flat "dividend income"; returns cut to
+      sourced 4.5–6.5% nominal; safety rules aligned to modeled expenses.
+- [x] **Recorded euro-area inflation**: HICP 1996–2025 yearly table + 2% ECB
+      target forward, base year 2026. The 2022 shock is visible; nominal loan
+      payments are correctly heavier in real terms pre-2026.
+- [x] Display defaults: real terms ("Today's €") and an 18–92 age window —
+      no more 20% flat-zero plot, no nominal exponential blow-up.
+
+### 17.3 UI touchpoints
+
+- [x] Scenario chips: outcome-stating tooltips ("financially independent at
+      37…", "savings run out in the mid-80s"); "Business" → "Founder".
+- [x] Chart assumptions chip understands `yearlyTable` ("EU inflation + 2%")
+      instead of showing 0.0%.
+- [x] Drawer inflation input: editing switches mode to `single` explicitly
+      (previously it silently did nothing under a yearly table) with an
+      explanatory hint.
+- [x] HelpModal + README preset copy updated.
+
+### 17.4 Verification
+
+- [x] New `tests/state/loans-cashflow.test.ts` (engine contract: payment
+      timing, payoff stop, partial payment, net-worth identity, cash-keyed
+      depletion flags).
+- [x] `tests/store/presets.test.ts` rewritten as integrity + narrative
+      guards (finite series, no overlapping salaries, no duplicated loan
+      expenses, pensions present, HICP table, per-archetype outcome shapes,
+      wealth ordering).
+- [x] TypeScript, ESLint, all unit tests, production build green.
+
 ## Launch checklist (manual)
 
 - [ ] Verify production deploy at https://7nolikov.dev/financial-dashboard/
@@ -162,7 +227,14 @@ Seed channels: r/personalfinance, r/fire, r/europeanfire, X, LinkedIn, Hacker Ne
 | In-place editing of drawer list items                                                    | MEDIUM | MEDIUM |
 | In-app "how is FIRE calculated?" explainer                                               | MEDIUM | LOW    |
 
-## Verification (Pass 7 — June 2026, incl. Phase 15)
+## Verification (Pass 8 — July 2026, incl. Phase 17)
+
+- TypeScript: **PASS** · ESLint: **PASS** (0/0)
+- Unit tests: **75/75 PASS** (incl. 13 preset-narrative guards + 6 loan cash-flow engine tests)
+- Production build: **SUCCESS**, CSP injected
+- Preset simulations verified against DATA_DESIGN §6 outcome table (FIRE ages, valley depths, depletion ages, wealth ordering)
+
+### Verification (Pass 7 — June 2026, incl. Phase 15)
 
 - TypeScript: **PASS** · ESLint: **PASS** (0/0)
 - Unit tests: **57/57 PASS** (9 security/validation tests)

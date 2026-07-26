@@ -123,12 +123,24 @@ function Assumptions() {
           min="0"
           max="20"
           onFocus={(e) => e.currentTarget.select()}
-          value={((inflation.singleRate ?? 0) * 100).toFixed(1)}
+          value={((inflation.singleRate ?? 0.02) * 100).toFixed(1)}
           onChange={(e) =>
-            setInflation({ singleRate: Math.max(0, Math.min(20, Number(e.target.value))) / 100 })
+            // Editing the flat rate takes over from any yearly table (the
+            // presets ship recorded EU inflation) — otherwise the input would
+            // silently do nothing while mode is 'yearlyTable'.
+            setInflation({
+              mode: 'single',
+              singleRate: Math.max(0, Math.min(20, Number(e.target.value))) / 100,
+            })
           }
           className="mt-1 w-full h-10 bg-card border border-border px-3 rounded-lg text-sm text-foreground focus:ring-2 focus:ring-ring focus:border-primary transition-all"
         />
+        {inflation.mode !== 'single' && (
+          <span className="mt-1 block text-[11px] text-muted-foreground leading-tight">
+            Currently using recorded EU inflation (1996–2025) + 2% ECB target. Editing switches to a
+            flat rate.
+          </span>
+        )}
       </label>
     </div>
   );

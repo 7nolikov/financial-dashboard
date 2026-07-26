@@ -4,7 +4,7 @@ import {
   inflationFactorSinceBase,
   indexAmountNominal,
 } from '../lib/calc/inflation';
-import type { CoreState, Investment, Recurrence } from './store';
+import type { CoreState, Investment, Loan, Recurrence } from './store';
 
 export type SeriesPoint = {
   m: number;
@@ -12,9 +12,12 @@ export type SeriesPoint = {
   expense: number;
   loans: number;
   invest: number;
+  /** True net worth: liquid cash + investment balances − outstanding debt. */
   netWorth: number;
   safety: number;
   cashFlow: number;
+  /** Loan payments made this month (principal + interest, contractual). */
+  debtService: number;
   savingsDepleted: boolean;
   wealthWarning: boolean;
   investmentWithdrawal: number;
@@ -45,7 +48,9 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
   for (const inv of state.investments) invBalances.set(inv.id, 0);
 
   let loansTotal = 0;
-  let netWorth = 0;
+  // Liquid cash accumulated from net cash flow. Displayed net worth is derived
+  // from it (cash + investments − debt); depletion warnings key off cash alone.
+  let cash = 0;
   let savingsDepleted = false;
 
   for (let m = 0; m < months; m++) {
@@ -68,8 +73,11 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
     const income = indexAmountNominal(incomeBase, inflFactor);
     const expense = indexAmountNominal(expenseBase, inflFactor);
 
-    // Calculate loan balance
+    // Calculate loan balance and this month's contractual debt payments.
+    // Loan amounts are contractual (nominal) — they are NOT inflation-indexed,
+    // which is exactly why inflation erodes debt in the nominal view.
     loansTotal = calculateLoanBalance(state, m);
+    const debtService = loanPaymentsForMonth(state, m);
 
     // Grow and contribute each investment individually using its own rate.
     const ageYears = Math.floor(m / 12);
@@ -115,8 +123,9 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
       const withdrawalRate = state.retirement?.withdrawalRate ?? 0.04;
       const monthlyWithdrawal = (investmentsTotal * withdrawalRate) / 12;
 
-      // Calculate shortfall (expenses not covered by non-employment income)
-      const uncoveredExpenses = Math.max(0, totalExpenses - availableFunds);
+      // Calculate shortfall (expenses + debt payments not covered by
+      // non-employment income such as state pension or rental income)
+      const uncoveredExpenses = Math.max(0, totalExpenses + debtService - availableFunds);
 
       // Withdraw from investments to cover shortfall
       investmentWithdrawal = Math.min(uncoveredExpenses, investmentsTotal);
@@ -128,8 +137,8 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
       // Update available funds
       availableFunds += investmentWithdrawal;
     } else {
-      // During working years, check if expenses exceed income
-      const shortfall = Math.max(0, totalExpenses - availableFunds);
+      // During working years, check if expenses + debt payments exceed income
+      const shortfall = Math.max(0, totalExpenses + debtService - availableFunds);
 
       // If there's a shortfall, try to cover it with investments
       if (shortfall > 0 && investmentsTotal > 0) {
@@ -148,20 +157,26 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
       investmentsTotal = Math.max(0, investmentsTotal - investmentWithdrawal);
     }
 
-    // Calculate net cash flow (cash in minus cash out, excluding withdrawals)
-    const netCashflow = income - expense - contrib;
+    // Net cash flow: money in minus money out — including contractual loan
+    // payments (the loan form promises exactly this), excluding withdrawals.
+    const netCashflow = income - expense - debtService - contrib;
 
-    // Update net worth: withdrawals ADD to cash because they cover expense
+    // Update cash: withdrawals ADD to cash because they cover expense
     // shortfalls. Subtracting them here (the old behavior) double-counted the
     // loss by charging the expense AND reducing cash by the amount withdrawn.
-    netWorth += netCashflow + investmentWithdrawal;
+    cash += netCashflow + investmentWithdrawal;
 
-    // Check if savings are depleted (negative net worth and no investments)
+    // Check if savings are depleted (negative cash and no investments left)
     const previousSavingsDepleted = savingsDepleted;
-    savingsDepleted = netWorth < 0 && investmentsTotal <= 0;
+    savingsDepleted = cash < 0 && investmentsTotal <= 0;
 
-    // Check for wealth warnings (negative net worth with investments available)
-    const wealthWarning = netWorth < 0 && investmentsTotal > 0;
+    // Check for wealth warnings (negative cash with investments available)
+    const wealthWarning = cash < 0 && investmentsTotal > 0;
+
+    // True net worth: everything owned minus everything owed. Note that loan
+    // proceeds are not credited to cash (what they bought is out of scope), so
+    // taking on debt shows as a net-worth dip that repayment gradually closes.
+    const netWorthTotal = cash + investmentsTotal - loansTotal;
 
     // If savings just got depleted, this is an extremum point
     const isExtremumPoint = !previousSavingsDepleted && savingsDepleted;
@@ -175,9 +190,10 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
     let expensePlot = expense;
     let loansPlot = loansTotal;
     let investPlot = investmentsTotal;
-    let netPlot = netWorth;
+    let netPlot = netWorthTotal;
     let safetyPlot = safetyTarget;
     let cashFlowPlot = netCashflow;
+    let debtServicePlot = debtService;
 
     // Apply real vs nominal conversion
     if (state.inflation.display.seriesMode === 'real') {
@@ -188,6 +204,7 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
       netPlot = deflateToReal(netPlot, inflFactor);
       safetyPlot = deflateToReal(safetyPlot, inflFactor);
       cashFlowPlot = deflateToReal(cashFlowPlot, inflFactor);
+      debtServicePlot = deflateToReal(debtServicePlot, inflFactor);
     }
 
     points.push({
@@ -199,6 +216,7 @@ export function computeSeries(state: ComputationInput): SeriesPoint[] {
       netWorth: netPlot,
       safety: safetyPlot,
       cashFlow: cashFlowPlot,
+      debtService: debtServicePlot,
       savingsDepleted: isExtremumPoint,
       wealthWarning,
       investmentWithdrawal:
@@ -260,6 +278,24 @@ function rateForInvestment(inv: Investment, ageYears: number): number {
   return inv.model.fixedRate ?? 0;
 }
 
+/**
+ * Remaining balance after `paymentsMade` payments of PMT on a principal P at
+ * monthly rate r:  B_k = P * (1 + r)^k - PMT * ((1 + r)^k - 1) / r
+ * (simple linear payoff when r = 0). Floors at zero — a loan cannot overshoot
+ * into a negative balance.
+ */
+function amortizedBalance(loan: Loan, paymentsMade: number): number {
+  const monthlyRate = loan.interestRate / 12;
+  let balance: number;
+  if (monthlyRate > 0) {
+    const growth = Math.pow(1 + monthlyRate, paymentsMade);
+    balance = loan.principal * growth - loan.monthlyPayment * ((growth - 1) / monthlyRate);
+  } else {
+    balance = loan.principal - loan.monthlyPayment * paymentsMade;
+  }
+  return Math.max(0, balance);
+}
+
 function calculateLoanBalance(state: ComputationInput, m: number): number {
   let totalBalance = 0;
 
@@ -272,27 +308,32 @@ function calculateLoanBalance(state: ComputationInput, m: number): number {
       continue; // Loan not active
     }
 
-    const monthsElapsed = m - start.monthIndex;
-    const monthlyRate = loan.interestRate / 12;
-
-    let balance: number;
-    if (monthlyRate > 0) {
-      // Correct amortization: remaining balance after k payments of PMT on a
-      // principal P at monthly rate r is
-      //   B_k = P * (1 + r)^k - PMT * ((1 + r)^k - 1) / r
-      // The previous formula computed the PV of an annuity using the loan's
-      // principal as the payment, which is wrong.
-      const growth = Math.pow(1 + monthlyRate, monthsElapsed);
-      balance = loan.principal * growth - loan.monthlyPayment * ((growth - 1) / monthlyRate);
-    } else {
-      // No interest case
-      balance = loan.principal - loan.monthlyPayment * monthsElapsed;
-    }
-
-    totalBalance += Math.max(0, balance);
+    totalBalance += amortizedBalance(loan, m - start.monthIndex);
   }
 
   return totalBalance;
+}
+
+/**
+ * Total contractual loan payments due in month m. The first payment falls one
+ * month after the loan starts (month `start` carries the full principal), and
+ * payments stop automatically once the balance hits zero — even if the loan's
+ * recurrence window extends further. The final payment is partial: just enough
+ * to clear the remaining balance plus its last month of interest.
+ */
+function loanPaymentsForMonth(state: ComputationInput, m: number): number {
+  let total = 0;
+  for (const loan of state.loans) {
+    if (loan.recurrence.kind !== 'recurring') continue;
+    const { start, end } = loan.recurrence;
+    if (m <= start.monthIndex || (end && m > end.monthIndex)) continue;
+
+    const prevBalance = amortizedBalance(loan, m - start.monthIndex - 1);
+    if (prevBalance <= 0) continue;
+    const monthlyRate = loan.interestRate / 12;
+    total += Math.min(loan.monthlyPayment, prevBalance * (1 + monthlyRate));
+  }
+  return total;
 }
 
 function safetyForMonth(state: ComputationInput, m: number): number {

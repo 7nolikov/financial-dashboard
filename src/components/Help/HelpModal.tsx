@@ -101,10 +101,11 @@ export function HelpModal({ isOpen, onClose }: HelpModalProps) {
                       2
                     </div>
                     <div>
-                      <h4 className="font-semibold text-slate-800 mb-1">Choose a Demo Preset</h4>
+                      <h4 className="font-semibold text-slate-800 mb-1">Choose a Scenario</h4>
                       <p className="text-sm text-slate-600">
-                        Start with Worker, Investor, Businessman, or Loaner presets to see different
-                        financial scenarios.
+                        Start from one of six archetypes — Worker, Investor, Founder, Student, Gig
+                        worker, or the Average European — each a realistic extreme of financial
+                        life, then tweak it into your own plan.
                       </p>
                     </div>
                   </div>

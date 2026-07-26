@@ -432,13 +432,18 @@ export function AreaChart({ onAddData }: { onAddData?: () => void }) {
             <span
               className="text-[11px] px-2 py-0.5 rounded-md font-semibold bg-muted text-muted-foreground border border-border whitespace-nowrap"
               title={
-                state.inflation.display.seriesMode === 'nominal'
-                  ? 'Nominal values — future euros, including inflation'
-                  : 'Real values — adjusted to today’s purchasing power'
+                (state.inflation.display.seriesMode === 'nominal'
+                  ? 'Nominal values — future euros, including inflation. '
+                  : 'Real values — adjusted to today’s purchasing power. ') +
+                (state.inflation.mode === 'single'
+                  ? 'Flat annual inflation rate.'
+                  : 'Recorded euro-area inflation (HICP) for past years, 2% ECB target ahead.')
               }
             >
               {state.inflation.display.seriesMode === 'nominal' ? 'Future €' : 'Today’s €'} ·{' '}
-              {((state.inflation.singleRate ?? 0) * 100).toFixed(1)}% inflation
+              {state.inflation.mode === 'single'
+                ? `${((state.inflation.singleRate ?? 0) * 100).toFixed(1)}% inflation`
+                : 'EU inflation + 2%'}
             </span>
           </div>
 

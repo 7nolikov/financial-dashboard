@@ -15,7 +15,7 @@ Not a finished product. A working, deployed sandbox.
 - 100-year monthly timeline with income, expenses, investments, debt
 - FIRE calculator (time-to-financial-independence projection)
 - Inflation modeling — nominal vs real
-- Six presets covering common financial profiles (worker, investor, businessman, loaner, gig worker, average European)
+- Six preset scenarios spanning the extremes of European financial life (steady worker, FIRE investor, founder, indebted graduate, gig worker, median European) — realistic 2026 data, net-of-tax amounts, recorded EU inflation history (see `docs/DATA_DESIGN.md`)
 - Export / share results
 
 ## Tech stack

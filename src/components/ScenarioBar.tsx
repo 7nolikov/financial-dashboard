@@ -7,13 +7,46 @@ import { useStore, type PresetName } from '../state/store';
  * the chart keeps the screen.
  */
 
+// Six extremal archetypes — one-line hints state each life's *outcome*, so a
+// user knows what story they are loading before they click. Numbers match the
+// verified simulations in docs/DATA_DESIGN.md.
 const PRESETS: { key: PresetName; label: string; icon: string; hint: string }[] = [
-  { key: 'worker', label: 'Worker', icon: '👷', hint: 'Steady salary, modest savings' },
-  { key: 'investor', label: 'Investor', icon: '📈', hint: 'Salary + aggressive ETF investing' },
-  { key: 'businessman', label: 'Business', icon: '💼', hint: 'High but volatile business income' },
-  { key: 'loaner', label: 'Student', icon: '🎓', hint: 'First job, paying down a student loan' },
-  { key: 'gig', label: 'Gig', icon: '🛵', hint: 'Gig work, no pension, irregular income' },
-  { key: 'average', label: 'Avg EU', icon: '😰', hint: 'The average European reality in 2026' },
+  {
+    key: 'worker',
+    label: 'Worker',
+    icon: '👷',
+    hint: 'Steady career, disciplined saving — financially independent just before retiring at 67',
+  },
+  {
+    key: 'investor',
+    label: 'Investor',
+    icon: '📈',
+    hint: 'Tech salary, 50%+ saved — financially independent at 37, quits work at 45',
+  },
+  {
+    key: 'businessman',
+    label: 'Founder',
+    icon: '💼',
+    hint: 'Quits a salary at 29, risks everything — deep in the red at 32, sells at 50',
+  },
+  {
+    key: 'loaner',
+    label: 'Student',
+    icon: '🎓',
+    hint: 'Graduates ~€40K in debt — back to zero at 33, still retires fine at 67',
+  },
+  {
+    key: 'gig',
+    label: 'Gig',
+    icon: '🛵',
+    hint: 'Platform work, no pension until 36 — savings run out in the mid-80s',
+  },
+  {
+    key: 'average',
+    label: 'Avg EU',
+    icon: '😰',
+    hint: 'Median wage, median savings — the median European outlives their money at ~87',
+  },
 ];
 
 export function ScenarioBar({ onStartFresh }: { onStartFresh: () => void }) {
