@@ -1,4 +1,4 @@
-import type { Plan } from '../engine';
+import { outlook, type Evaluation, type Outlook, type Plan } from '../engine';
 import { shortAt } from './trial';
 
 /** People know their numbers roughly. This is how much a small error matters. */
@@ -36,4 +36,10 @@ export function ageRange(plan: Plan): AgeRange {
   });
   const { check, low, high } = all.reduce((a, b) => (b.width > a.width ? b : a));
   return { check, low, high };
+}
+
+/** A plan that a small mistake in the numbers can break is on track, but not covered. */
+export function standing(plan: Plan, evaluation: Evaluation): Outlook {
+  const state = outlook(plan, evaluation);
+  return state === 'holds' && ageRange(plan).low !== null ? 'tight' : state;
 }

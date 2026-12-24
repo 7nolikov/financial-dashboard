@@ -14,6 +14,7 @@ import {
 } from './trial';
 
 import { alreadyDecided, asThingsAre, pending } from './decisions';
+import { standing } from './range';
 import type { Decision } from './validate';
 
 /**
@@ -260,7 +261,7 @@ export function nextSteps(
     : '';
   if (waiting) {
     if (!waitingForPay) steps.push(carryOut);
-  } else if (state === 'tight') {
+  } else if (standing(plan, evaluation) === 'tight') {
     steps.push({
       id: 'track',
       title: 'You are on track',

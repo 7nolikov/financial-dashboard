@@ -34,6 +34,7 @@ import {
   type Goal,
   type Trial,
 } from '../state/trial';
+import { lastsUntil } from '../state/lasts';
 import { DEFAULTS } from '../state/validate';
 import { verdict } from '../state/verdict';
 import { duration, money, percent, roughMoney, years } from '../ui/format';
@@ -86,8 +87,8 @@ export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
 }
 
 const lasts = (e: Evaluation, plan: Plan, which: 'expected' | 'cautious' = 'expected') => {
-  const gap = e[which].results.shortfalls[0];
-  return gap ? `age ${years(gap.startAgeMonths)}` : `past ${plan.planningAge}`;
+  const { shortfalls, ageMonths } = e[which].results;
+  return lastsUntil(shortfalls[0]?.startAgeMonths, ageMonths, plan.planningAge);
 };
 
 /** What else a change does, for when the age alone would look as if it did nothing. */
@@ -127,6 +128,7 @@ function Outcome({
   const { preview } = useShown();
   const empty = isEmpty(trial);
   const [was, now] = [lasts(before, plan), lasts(after, plan)];
+  const lead = now.until === Infinity || now.soon ? 'Money lasts' : 'Money lasts until';
   const { trial: real, testsLeftOut } = keepable(trial);
   const extra = empty ? null : effect(plan, tried, before, after);
   return (
@@ -135,17 +137,21 @@ function Outcome({
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div role="status">
             <p aria-hidden className="text-sm font-medium text-muted-foreground">
-              {now.startsWith('past') ? 'Money lasts' : 'Money lasts until'}
+              {lead}
             </p>
             <h1 className="text-2xl font-bold leading-tight tracking-tight">
-              <span className="sr-only">Money lasts until </span>
-              <span data-testid="what-if-lasts">{now}</span>
-              {!empty && was !== now && (
-                <span className="ml-2 text-base font-medium text-muted-foreground">was {was}</span>
+              <span className="sr-only">{lead} </span>
+              <span data-testid="what-if-lasts" data-until={now.until}>
+                {now.text}
+              </span>
+              {!empty && was.text !== now.text && (
+                <span className="ml-2 text-base font-medium text-muted-foreground">
+                  was {was.text}
+                </span>
               )}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Cautious case: {lasts(after, plan, 'cautious')}
+              Cautious case: {lasts(after, plan, 'cautious').text}
             </p>
           </div>
           <OutlookBadge state={verdict(tried, after)} />

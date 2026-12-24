@@ -75,7 +75,7 @@ export function Menu({ plan }: { plan: Plan | null }) {
           to="/examples"
           icon={Users}
           title="Example people"
-          detail="Six invented lives to look around in"
+          detail="Seven invented lives to look around in"
         />
         <RowLink
           to="/help"
@@ -216,6 +216,7 @@ export function Help() {
           <li>A future home or loan is entered at today&apos;s prices and rises until then.</li>
           <li>
             If money falls short, the missing amount rises with prices. Loan interest is not added.
+            The chart stops at zero and shows what is missing in red.
           </li>
           <li>One-time amounts are left out of the monthly figures but not out of the plan.</li>
         </ul>
@@ -229,13 +230,14 @@ export function Help() {
           </li>
           <li>
             <strong>On track:</strong> it lasts if things go as expected, but not in the cautious
-            case.
+            case, or not if a number you entered is 5% off.
           </li>
           <li>
-            <strong>Nearly there:</strong> it falls short by no more than a year of spending.
+            <strong>Nearly there:</strong> it falls short by no more than a year of spending, and
+            not within five years.
           </li>
           <li>
-            <strong>Falls short:</strong> more than that is missing.
+            <strong>Falls short:</strong> more than that is missing, or money ends soon.
           </li>
           <li>
             <strong>Pension missing:</strong> it falls short after work ends, and no state pension

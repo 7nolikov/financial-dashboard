@@ -2,7 +2,7 @@ import { parseYearMonth, type Expense, type Income, type Plan } from '../engine'
 import { DEFAULTS } from './validate';
 
 /**
- * Six ordinary situations. The wage and pension anchors are Eurostat averages;
+ * Seven ordinary situations. The wage and pension anchors are Eurostat averages;
  * every other amount is a round illustration. See docs/DATA_DESIGN.md.
  */
 
@@ -68,28 +68,26 @@ export const EXAMPLES: Example[] = [
     id: 'renter',
     short: 'Renter',
     title: 'Renter on an average wage',
-    summary: 'Age 34, rents alone and saves a little each month',
+    summary: 'Age 28, rents alone and puts €350 a month aside',
     build: (asOf) =>
-      person(asOf, 34, {
-        cash: 8000,
+      person(asOf, 28, {
+        cash: 6000,
         incomes: [pay(AVERAGE_NET_PAY), pension(AVERAGE_PENSION)],
         expenses: [
           cost('Rent', 850),
           cost('Groceries', 350),
           cost('Bills', 160),
           cost('Transport', 140),
-          cost('Everything else', 450),
+          cost('Everything else', 650),
         ],
-        investments: [
-          { id: 'fund', label: 'Savings fund', balance: 6000, contribution: 200, rate },
-        ],
+        investments: [{ id: 'fund', label: 'Savings fund', balance: 0, contribution: 200, rate }],
       }),
   },
   {
     id: 'homeowner',
     short: 'Homeowner',
     title: 'Homeowner with a mortgage',
-    summary: 'Age 41, about halfway through paying for a home',
+    summary: 'Age 41, with almost 23 years of the mortgage left',
     build: (asOf) =>
       person(asOf, 41, {
         cash: 12_000,
@@ -121,7 +119,7 @@ export const EXAMPLES: Example[] = [
     summary: 'Age 36, one child aged 2, a tight budget until school starts',
     build: (asOf) =>
       person(asOf, 36, {
-        cash: 5000,
+        cash: 8000,
         incomes: [
           pay(2600),
           {
@@ -144,62 +142,55 @@ export const EXAMPLES: Example[] = [
           cost('Other costs for the child', 250, { toAge: 54 }),
           cost('Everything else', 300),
         ],
-        investments: [
-          {
-            id: 'fund',
-            label: 'Savings fund',
-            balance: 3000,
-            contribution: 150,
-            contributeFromAge: 40,
-            rate,
-          },
-        ],
       }),
   },
   {
-    id: 'self-employed',
-    short: 'Self-employed',
-    title: 'Self-employed, uneven income',
-    summary: 'Age 45, one good season a year and a small state pension',
+    id: 'no-job',
+    short: 'Between jobs',
+    title: 'Between jobs',
+    summary: 'Age 45, lives on benefits and savings until there is new work',
     build: (asOf) =>
       person(asOf, 45, {
-        cash: 14_000,
+        cash: 9000,
         incomes: [
-          pay(1900, 'Regular work'),
-          { ...pay(5000, 'Busy season'), frequency: 'yearly' },
-          pension(800),
+          {
+            id: 'benefit',
+            label: 'Unemployment benefit',
+            amount: 1300,
+            frequency: 'monthly',
+            kind: 'other',
+            toAge: 46,
+          },
+          pension(1200),
         ],
         expenses: [
           cost('Rent', 700),
           cost('Groceries', 350),
-          cost('Bills', 180),
-          cost('Transport', 200),
-          cost('Everything else', 520),
-        ],
-        investments: [
-          { id: 'fund', label: 'Savings fund', balance: 15_000, contribution: 150, rate },
+          cost('Bills', 170),
+          cost('Transport', 100),
+          cost('Everything else', 330),
         ],
       }),
   },
   {
-    id: 'late-start',
-    short: '50, little saved',
-    title: 'Aged 50 with little saved',
-    summary: 'Steady job, a car loan and not much put aside yet',
+    id: 'debts',
+    short: 'Costly debts',
+    title: 'Paying off costly debts',
+    summary: 'Age 50, a credit card and a car loan, almost no savings',
     build: (asOf) =>
       person(asOf, 50, {
-        cash: 4000,
-        incomes: [pay(2300), pension(1250)],
+        cash: 1500,
+        incomes: [pay(2400), pension(1300)],
         expenses: [
           cost('Rent', 750),
           cost('Groceries', 350),
           cost('Bills', 180),
-          cost('Transport', 200),
-          cost('Everything else', 420),
+          cost('Transport', 180),
+          cost('Everything else', 350),
         ],
-        debts: [{ id: 'car', label: 'Car loan', balance: 7000, rate: 0.069, payment: 220 }],
-        investments: [
-          { id: 'fund', label: 'Savings fund', balance: 3000, contribution: 150, rate },
+        debts: [
+          { id: 'card', label: 'Credit card', balance: 6000, rate: 0.19, payment: 200 },
+          { id: 'car', label: 'Car loan', balance: 7000, rate: 0.069, payment: 220 },
         ],
       }),
   },
@@ -207,7 +198,7 @@ export const EXAMPLES: Example[] = [
     id: 'near-retirement',
     short: 'Near retirement',
     title: 'Aged 62, close to retirement',
-    summary: 'Owns a home, stops work at 65, state pension from 67',
+    summary: 'Age 62, owns a home, stops work at 65, state pension from 67',
     build: (asOf) =>
       person(asOf, 62, {
         cash: 35_000,
@@ -218,7 +209,7 @@ export const EXAMPLES: Example[] = [
           cost('Groceries', 420),
           cost('Transport', 230),
           cost('Health', 150),
-          cost('Everything else', 700),
+          cost('Everything else', 550),
         ],
         home: { value: 220_000 },
         investments: [
@@ -231,6 +222,25 @@ export const EXAMPLES: Example[] = [
             availableFromAge: 65,
           },
         ],
+      }),
+  },
+  {
+    id: 'pensioner',
+    short: 'Pensioner',
+    title: 'Retired, living on a pension',
+    summary: 'Age 71, owns a home and tops up the pension from savings',
+    build: (asOf) =>
+      person(asOf, 71, {
+        cash: 45_000,
+        incomes: [pension(AVERAGE_PENSION)],
+        expenses: [
+          cost('Home bills and upkeep', 380),
+          cost('Groceries', 380),
+          cost('Health', 160),
+          cost('Transport', 120),
+          cost('Everything else', 520),
+        ],
+        home: { value: 190_000 },
       }),
   },
 ];

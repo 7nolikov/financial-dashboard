@@ -2,37 +2,28 @@ import { curveLinear } from '@visx/curve';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
 import { ChevronDown, ImageDown } from 'lucide-react';
-import {
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-  type ReactNode,
-} from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { toast } from 'sonner';
-import type { Evaluation, MonthPoint, Plan } from '../engine';
+import type { Evaluation, Plan } from '../engine';
 import { money, roughMoney, shortMoney, years } from '../ui/format';
 import { useStore } from '../state/store';
 import { workSpan } from '../state/trial';
 import { Button, Card, Choice, Details, EuroChoice } from '../ui/kit';
 import { useMediaQuery } from '../ui/route';
+import { chartRows, drawnRows, placeLabels, type Key, type Row } from './chart-rows';
 import { lifeEvents } from './events';
 
 /** Validated for colour-blind separation and contrast on white; see docs/DESIGN.md. */
 const SERIES = {
   spendable: { label: 'Spendable money', color: '#0e8a6d', dash: undefined },
-  cautious: { label: 'Cautious case', color: '#0e8a6d', dash: '5 4' },
+  cautious: { label: 'Cautious case', color: '#0e8a6d', dash: '2 3' },
   netWorth: { label: 'Net worth', color: '#4a3aa7', dash: undefined },
   debt: { label: 'Debts', color: '#c98500', dash: undefined },
   before: { label: 'Without changes', color: '#6b7a74', dash: undefined },
 } as const;
-type Key = keyof typeof SERIES;
 const ALL_KEYS = Object.keys(SERIES) as Key[];
 
 type Range = 'ten' | 'retirement' | 'all';
-type Row = { ageMonths: number } & Record<Key, number>;
 
 /** Room for the axis labels at the normal text size. */
 const PAD = { left: 52, right: 14, top: 26, bottom: 28 };
@@ -49,7 +40,8 @@ export function Chart({
 }) {
   const KEYS = before ? ALL_KEYS : ALL_KEYS.filter((k) => k !== 'before');
   const [range, setRange] = useState<Range>('all');
-  const todaysEuros = useStore((s) => s.euros) === 'today';
+  const euros = useStore((s) => s.euros);
+  const todaysEuros = euros === 'today';
   const [shown, setShown] = useState<Record<Key, boolean>>({
     spendable: true,
     cautious: true,
@@ -66,24 +58,13 @@ export function Chart({
   const padBottom = PAD.bottom * textScale;
   const padTop = PAD.top * textScale;
 
-  const { expected, cautious } = evaluation;
-  const now = expected.results.ageMonths;
+  const { expected } = evaluation;
+  const { ageMonths: now, shortfalls } = expected.results;
   const retirement = plan.retirementAge * 12;
 
-  const all = useMemo<Row[]>(() => {
-    const euro = (p: MonthPoint, v: number) => (todaysEuros ? v / p.index : v);
-    return expected.points.map((p, i) => {
-      const c = cautious.points[i]!;
-      return {
-        ageMonths: p.ageMonths,
-        spendable: euro(p, p.spendable),
-        cautious: euro(c, c.spendable),
-        netWorth: euro(p, p.netWorth),
-        debt: euro(p, p.debt),
-        before: before ? euro(p, before.expected.points[i]!.spendable) : 0,
-      };
-    });
-  }, [expected, cautious, before, todaysEuros]);
+  const events = useMemo(() => lifeEvents(plan, expected), [plan, expected]);
+  const all = useMemo(() => chartRows(evaluation, before, euros), [evaluation, before, euros]);
+  const line = useMemo(() => drawnRows(all, events, shortfalls), [all, events, shortfalls]);
 
   const canShowRetirement = retirement - now >= 12;
   const count =
@@ -95,13 +76,16 @@ export function Chart({
   const rows = all.slice(0, count);
   const index = Math.min(picked, rows.length - 1);
   const row = rows[index]!;
+  /** What is drawn; the figures in words come from `row`. */
+  const drawn = line.slice(0, count);
+  const spot = drawn[index]!;
   const visible = KEYS.filter((k) => shown[k]);
 
   const innerW = Math.max(1, width - padLeft - PAD.right);
   const innerH = Math.max(1, height - padTop - padBottom);
   const last = rows.at(-1)!;
   const x = scaleLinear<number>({ domain: [now, last.ageMonths], range: [0, innerW] });
-  const values = rows.flatMap((r) => visible.map((k) => r[k]));
+  const values = drawn.flatMap((r) => visible.map((k) => r[k]));
   const y = scaleLinear<number>({
     domain: [
       values.reduce((a, b) => Math.min(a, b), 0),
@@ -134,21 +118,38 @@ export function Chart({
     }
   };
 
-  const firstGap = expected.results.shortfalls[0];
-  const events = lifeEvents(plan, expected);
   const eventsNow = events.filter((e) => years(e.ageMonths) === years(row.ageMonths));
 
   // Marker names sit above the plot, so they never cover a line.
   const inView = (month: number) => month > now && month <= last.ageMonths;
-  const gapX = firstGap && inView(firstGap.startAgeMonths) ? x(firstGap.startAgeMonths) : null;
-  const retireX = workSpan(plan) && inView(retirement) ? x(retirement) : null;
-  const labelWidth = 74 * textScale;
-  const crowded = gapX !== null && retireX !== null && Math.abs(gapX - retireX) < labelWidth;
-  const anchor = (at: number, side?: 'start' | 'end') => {
-    if (at < labelWidth / 2) return 'start';
-    if (at > innerW - labelWidth / 2) return 'end';
-    return side ?? 'middle';
-  };
+  const pensionAge = plan.incomes.find((i) => i.kind === 'pension')?.fromAge;
+  const pension = pensionAge === undefined ? 0 : pensionAge * 12;
+  const gap = shortfalls[0];
+  const marks = [
+    ...(gap && inView(gap.startAgeMonths) ? [{ month: gap.startAgeMonths, name: 'Short' }] : []),
+    ...(workSpan(plan) && inView(retirement) ? [{ month: retirement, name: 'Stop work' }] : []),
+    ...(pension !== retirement && inView(pension) ? [{ month: pension, name: 'Pension' }] : []),
+  ].map((m) => ({ ...m, at: x(m.month), red: m.name === 'Short' }));
+  const anchors = placeLabels(
+    marks.map((m) => ({ at: m.at, width: m.name.length * 7 * textScale })),
+    -padLeft + 4,
+    innerW + PAD.right,
+  );
+  const bands = shortfalls
+    .filter((s) => s.startAgeMonths < last.ageMonths)
+    .map((s) => {
+      const from = x(s.startAgeMonths);
+      const to = x(Math.min(last.ageMonths, s.startAgeMonths + s.months));
+      return { from, width: Math.max(3, to - from), short: all[s.startAgeMonths - now + 1]?.short };
+    });
+  const missing = (short: Row['short']) =>
+    short && `about ${roughMoney(short.amount)} ${short.monthly ? 'a month missing' : 'short'}`;
+  /** Events at the same age are named together. */
+  const keyDates = new Map<string, string[]>();
+  for (const e of events.filter((e) => e.key && e.ageMonths > now).slice(0, 5)) {
+    const age = String(years(e.ageMonths));
+    keyDates.set(age, [...(keyDates.get(age) ?? []), e.text]);
+  }
 
   return (
     <Card className="lg:!p-5 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
@@ -183,11 +184,15 @@ export function Chart({
             <p key={k} className="flex flex-wrap items-baseline gap-x-1.5">
               <Swatch k={k} />
               <span className="text-muted-foreground">{SERIES[k].label}</span>
-              <strong className="font-semibold tabular-nums">
-                {index === 0 ? money(row[k]) : roughMoney(row[k], 3)}
-              </strong>
+              {/* Every line starts from the same money, so today it is said once. */}
+              {(index > 0 || k === 'spendable' || row[k] !== row.spendable) && (
+                <strong className="font-semibold tabular-nums">
+                  {index === 0 ? money(row[k]) : roughMoney(row[k], 3)}
+                </strong>
+              )}
             </p>
           ))}
+          {row.short && <p className="font-semibold text-short">{missing(row.short)}</p>}
           {index > 0 && eventsNow.length > 0 && (
             <p className="basis-full text-muted-foreground">
               {eventsNow.map((e) => e.text).join(' · ')}
@@ -195,7 +200,7 @@ export function Chart({
           )}
         </div>
 
-        <div ref={ref} className="mt-2 h-[260px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+        <div ref={ref} className="mt-2 h-[248px] lg:h-auto lg:min-h-[200px] lg:flex-1">
           <svg
             width={width}
             height={height}
@@ -206,15 +211,17 @@ export function Chart({
             onPointerMove={pick}
           >
             <defs>
-              <clipPath id={clip}>
-                <rect x={0} y={y(0)} width={innerW} height={Math.max(0, innerH - y(0))} />
-              </clipPath>
-              <clipPath id={`${clip}-up`}>
-                <rect x={0} y={0} width={innerW} height={Math.max(0, y(0))} />
-              </clipPath>
               <linearGradient id={`${clip}-fill`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={SERIES.spendable.color} stopOpacity={0.26} />
-                <stop offset="100%" stopColor={SERIES.spendable.color} stopOpacity={0.03} />
+                <stop
+                  offset="0%"
+                  stopColor={SERIES.spendable.color}
+                  stopOpacity={shown.cautious ? 0.16 : 0.26}
+                />
+                <stop
+                  offset="100%"
+                  stopColor={SERIES.spendable.color}
+                  stopOpacity={shown.cautious ? 0.1 : 0.03}
+                />
               </linearGradient>
             </defs>
             <g
@@ -235,65 +242,63 @@ export function Chart({
                   {a}
                 </text>
               ))}
-              {retireX !== null && (
-                <Marker x={retireX} height={innerH} color="#7b8d86" text="#495d56">
-                  <text
-                    x={retireX}
-                    y={-9 * textScale}
-                    textAnchor={anchor(retireX, crowded && gapX! >= retireX ? 'end' : undefined)}
-                  >
-                    Stop work
-                  </text>
-                </Marker>
-              )}
-              {gapX !== null && (
-                <Marker x={gapX} height={innerH} color="#c5283d" text="#b22438">
-                  <text
-                    x={crowded && gapX >= retireX! ? gapX + 4 : gapX}
-                    y={-9 * textScale}
-                    fontWeight={700}
-                    textAnchor={anchor(gapX, crowded ? 'start' : undefined)}
-                  >
-                    Short
-                  </text>
-                </Marker>
-              )}
-              {shown.spendable && (
-                <>
-                  <g clipPath={`url(#${clip}-up)`}>
-                    <AreaClosed<Row>
-                      data={rows}
-                      x={(r) => x(r.ageMonths)}
-                      y={(r) => y(r.spendable)}
-                      y0={y(0)}
-                      yScale={y}
-                      curve={curveLinear}
-                      fill={`url(#${clip}-fill)`}
-                    />
-                  </g>
-                  <g clipPath={`url(#${clip})`}>
-                    <AreaClosed<Row>
-                      data={rows}
-                      x={(r) => x(r.ageMonths)}
-                      y={(r) => y(r.spendable)}
-                      y0={y(0)}
-                      yScale={y}
-                      curve={curveLinear}
-                      fill="#c5283d"
-                      opacity={0.16}
-                    />
-                  </g>
-                </>
-              )}
+              {bands.map((b, i) => (
+                <rect
+                  key={i}
+                  x={b.from}
+                  width={b.width}
+                  height={innerH}
+                  fill="#c5283d"
+                  opacity={0.12}
+                />
+              ))}
+              {marks.map((m, i) => (
+                <g key={m.name} fill={m.red ? '#b22438' : '#495d56'}>
+                  <line
+                    x1={m.at}
+                    x2={m.at}
+                    y1={-4}
+                    y2={innerH}
+                    stroke={m.red ? '#c5283d' : '#7b8d86'}
+                    strokeWidth={1.5}
+                    strokeDasharray="3 3"
+                  />
+                  {anchors[i] && (
+                    <text
+                      x={m.at}
+                      y={-9 * textScale}
+                      fontWeight={m.red ? 700 : undefined}
+                      textAnchor={anchors[i]!}
+                    >
+                      {m.name}
+                    </text>
+                  )}
+                </g>
+              ))}
+              {(['spendable', 'cautious'] as const)
+                .filter((k) => shown[k])
+                .map((k) => (
+                  <AreaClosed<Row>
+                    key={k}
+                    data={drawn}
+                    x={(r) => x(r.ageMonths)}
+                    y={(r) => y(r[k])}
+                    y0={y(0)}
+                    yScale={y}
+                    curve={curveLinear}
+                    fill={k === 'cautious' ? SERIES.cautious.color : `url(#${clip}-fill)`}
+                    fillOpacity={k === 'cautious' ? 0.16 : undefined}
+                  />
+                ))}
               {visible.map((k) => (
                 <LinePath<Row>
                   key={k}
-                  data={rows}
+                  data={drawn}
                   x={(r) => x(r.ageMonths)}
                   y={(r) => y(r[k])}
                   curve={curveLinear}
                   stroke={SERIES[k].color}
-                  strokeWidth={k === 'cautious' ? 2 : 2.5}
+                  strokeWidth={k === 'cautious' ? 1.25 : 2.5}
                   strokeLinejoin="round"
                   strokeDasharray={SERIES[k].dash}
                 />
@@ -306,19 +311,43 @@ export function Chart({
                     <circle
                       key={i}
                       cx={x(e.ageMonths)}
-                      cy={y(rows[e.ageMonths - now]!.spendable)}
+                      cy={y(drawn[e.ageMonths - now]!.spendable)}
                       r={4}
                       fill="#fff"
                       stroke={SERIES.spendable.color}
                       strokeWidth={2}
                     />
                   ))}
+              {bands.map((b, i) => {
+                const words = missing(b.short ?? null)?.split(/ (?=a month|short)/);
+                return (
+                  words &&
+                  b.width > 84 * textScale && (
+                    <text
+                      key={i}
+                      y={18 * textScale}
+                      fill="#b22438"
+                      stroke="#fff"
+                      strokeWidth={3}
+                      paintOrder="stroke"
+                      fontWeight={700}
+                      textAnchor="middle"
+                    >
+                      {words.map((word, n) => (
+                        <tspan key={n} x={b.from + b.width / 2} dy={n * 15 * textScale}>
+                          {word}
+                        </tspan>
+                      ))}
+                    </text>
+                  )
+                );
+              })}
               <line x1={x(row.ageMonths)} x2={x(row.ageMonths)} y2={innerH} stroke="#10201c" />
               {visible.map((k) => (
                 <circle
                   key={k}
                   cx={x(row.ageMonths)}
-                  cy={y(row[k])}
+                  cy={y(spot[k])}
                   r={5}
                   fill={SERIES[k].color}
                   stroke="#fff"
@@ -338,10 +367,21 @@ export function Chart({
           max={rows.length - 1}
           value={index}
           onChange={(e) => setPicked(Number(e.target.value))}
-          aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${roughMoney(row.spendable, 3)}`}
+          aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${roughMoney(row.spendable, 3)}${row.short ? `, ${missing(row.short)}` : ''}`}
           className="h-11 min-w-[7rem] flex-1 accent-primary"
         />
       </label>
+
+      {keyDates.size > 0 && (
+        <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground" data-testid="key-dates">
+          {[...keyDates].map(([age, texts]) => (
+            <span key={age}>
+              <strong className="font-semibold tabular-nums text-foreground">{age}</strong>{' '}
+              {texts.join(' · ')}
+            </span>
+          ))}
+        </p>
+      )}
 
       <Details title="More lines, dates and a table" open={wide}>
         <div className="mt-1 flex flex-wrap gap-2">
@@ -404,6 +444,11 @@ export function Chart({
                       {SERIES[k].label}
                     </th>
                   ))}
+                  {gap && (
+                    <th scope="col" className="py-1 pl-3">
+                      Missing
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
@@ -419,6 +464,13 @@ export function Chart({
                           {r.ageMonths === now ? money(r[k]) : roughMoney(r[k], 3)}
                         </td>
                       ))}
+                      {gap && (
+                        <td className="py-1 pl-3">
+                          {r.short
+                            ? `${roughMoney(r.short.amount)}${r.short.monthly ? ' a month' : ''}`
+                            : '–'}
+                        </td>
+                      )}
                     </tr>
                   ))}
               </tbody>
@@ -433,29 +485,6 @@ export function Chart({
         </div>
       </Details>
     </Card>
-  );
-}
-
-function Marker(props: {
-  x: number;
-  height: number;
-  color: string;
-  text: string;
-  children: ReactNode;
-}) {
-  return (
-    <g fill={props.text}>
-      <line
-        x1={props.x}
-        x2={props.x}
-        y1={-4}
-        y2={props.height}
-        stroke={props.color}
-        strokeWidth={1.5}
-        strokeDasharray="3 3"
-      />
-      {props.children}
-    </g>
   );
 }
 

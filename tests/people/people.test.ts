@@ -9,6 +9,8 @@ import {
   NO_TRIAL,
   type Trial,
 } from '../../src/state/trial';
+import { ageRange } from '../../src/state/range';
+import { verdict } from '../../src/state/verdict';
 import { readPlan } from '../../src/state/validate';
 import { PEOPLE } from './people';
 
@@ -30,6 +32,17 @@ describe.each(PEOPLE)('$who', ({ plan, first }) => {
 
   it(`hears about "${first}" first`, () => {
     expect(steps[0]!.id, steps.map((s) => `${s.id}: ${s.title}`).join('\n')).toBe(first);
+  });
+
+  it('gets a label that holds up (W14)', () => {
+    const label = verdict(plan, evaluation);
+    const { shortfalls, ageMonths } = evaluation.expected.results;
+    if (label === 'holds') expect(ageRange(plan).low).toBeNull();
+    if (label === 'nearly') {
+      expect(shortfalls[0]!.startAgeMonths - ageMonths).toBeGreaterThanOrEqual(60);
+    }
+    // The label and the advice below it say the same.
+    if (label === 'tight') expect(steps.map((s) => s.title)).not.toContain('You have room');
   });
 
   it('gets words without broken numbers', () => {

@@ -10,6 +10,7 @@ import {
   eventValues,
   facts,
   findWays,
+  leverLimits,
   loanPayment,
   settle,
   type EventId,
@@ -150,7 +151,8 @@ describe('ways to reach the goal', () => {
         expect(holds(w.levers), `${example.id} ${w.title}`).toBe(w.shortAt === null);
         if (w.shortAt !== null) continue;
         if (w.id === 'spend') expect(holds({ spend: w.levers.spend! + 10 })).toBe(false);
-        if (w.id === 'earn') expect(holds({ earn: w.levers.earn! - 10 })).toBe(false);
+        if (w.id === 'earn')
+          expect(holds({ earn: w.levers.earn! - leverLimits(p, NO_TRIAL).earn.step })).toBe(false);
         if (w.id === 'invest') expect(holds({ invest: w.levers.invest! - 10 })).toBe(false);
         if (w.id === 'retire') expect(holds({ retireAt: w.levers.retireAt! - 1 })).toBe(false);
       }

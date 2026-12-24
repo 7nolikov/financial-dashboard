@@ -45,8 +45,8 @@ test('a new visitor explores an example before any question', async ({ page }) =
   await expect(page.getByRole('link', { name: /Groceries/ })).toHaveCount(0);
   await page.goto('./');
   const before = await page.getByTestId('money-lasts').innerText();
-  await page.getByRole('button', { name: 'Self-employed' }).click();
-  await expect(page.getByText(/one good season a year/)).toBeVisible();
+  await page.getByRole('button', { name: 'Costly debts' }).click();
+  await expect(page.getByText(/a credit card and a car loan/)).toBeVisible();
   await expect(page.getByTestId('money-lasts')).not.toHaveText(before);
   expect((await savedPlan(page)) ?? null).toBeNull();
 
@@ -231,7 +231,7 @@ test('a home bought at the current age is paid for', async ({ page }) => {
   await page.getByLabel('Buy at age').fill('40');
   await page.getByRole('button', { name: 'Save' }).click();
   await page.goto('./#/');
-  await expect(page.getByTestId('money-lasts')).toHaveText('age 40');
+  await expect(page.getByTestId('money-lasts')).toHaveText('less than a month');
 });
 
 test('updating balances later asks what has happened and does not count it twice', async ({
@@ -470,10 +470,21 @@ test('chart: buttons, slider and series', async ({ page }) => {
   );
 });
 
+test('chart: a shortage is an amount a month, never a debt', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  await expect(page.getByTestId('key-dates')).toContainText('State pension starts');
+  const slider = page.getByRole('slider', { name: 'Look at age' });
+  await slider.fill((await slider.getAttribute('max'))!);
+  await expect(slider).toHaveAttribute(
+    'aria-valuetext',
+    'Age 95, spendable money €0, about €900 a month missing',
+  );
+});
+
 test('both price modes give the same ages; only amounts differ (C1)', async ({ page }) => {
   await startPlan(page, { pension: '1000' });
   const mode = (name: string) => page.getByRole('button', { name });
-  const gap = page.getByText(/^€[\d,]+ a month$/);
+  const gap = page.getByRole('paragraph').filter({ hasText: /^€[\d,]+ a month$/ });
   await expect(page.getByTestId('money-lasts')).toHaveText(/^age \d+$/);
   const age = await page.getByTestId('money-lasts').innerText();
   await openDetails(page, 'Money each month, buffer and debt');
@@ -610,7 +621,7 @@ test('on a phone the result stays within three screens (U7)', async ({ page }) =
 test('a plan that rests on a job nobody has yet says so', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'));
   await startPlan(page, { pay: '0', spending: '1500', savings: '9000', pension: '1200' });
-  await expect(page.getByTestId('money-lasts')).toHaveText('age 41');
+  await expect(page.getByTestId('money-lasts')).toHaveText('5 months');
   await expect(page.getByTestId('next-step')).toContainText('Look for benefits and a job');
   await page.getByRole('button', { name: 'See what a job changes' }).click();
   await page.getByRole('slider', { name: 'Pay from a new job' }).fill('2500');
@@ -618,7 +629,7 @@ test('a plan that rests on a job nobody has yet says so', async ({ page }) => {
   await page.getByRole('button', { name: 'Keep in my plan' }).click();
 
   await expect(page.getByText('If it works out')).toBeVisible();
-  await expect(page.getByTestId('as-things-are')).toContainText('money lasts until 41');
+  await expect(page.getByTestId('as-things-are')).toContainText('money lasts 5 months');
   await expect(page.getByText('On track')).toHaveCount(0);
   await expect(page.getByTestId('next-step')).toContainText('Do what you decided');
 

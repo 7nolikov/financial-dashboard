@@ -42,3 +42,7 @@ tests.
 
 All other amounts in `src/state/examples.ts` are round illustrations, not statistics, and the app says so.
 Do not adjust an example to make its result more dramatic.
+
+There are seven: renter, homeowner, parent, between jobs, costly debts, near retirement and pensioner. They are
+chosen so that most people find a life like theirs, not to show a result. What a description says must follow
+from the numbers; `tests/state/examples.test.ts` checks it.

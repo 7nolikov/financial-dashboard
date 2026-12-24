@@ -36,16 +36,19 @@ engine type and in `src/state/validate.ts`.
 
 ## Chart
 
-| Series          | Colour    | Line                |
-| --------------- | --------- | ------------------- |
-| Spendable money | `#0e8a6d` | solid, soft fill    |
-| Cautious case   | `#0e8a6d` | dashed              |
-| Net worth       | `#4a3aa7` | solid               |
-| Debts           | `#c98500` | solid               |
-| Without changes | `#6b7a74` | solid, What if only |
+| Series          | Colour    | Line                         |
+| --------------- | --------- | ---------------------------- |
+| Spendable money | `#0e8a6d` | solid, soft fill             |
+| Cautious case   | `#0e8a6d` | thin dots over a darker area |
+| Net worth       | `#4a3aa7` | solid                        |
+| Debts           | `#c98500` | solid                        |
+| Without changes | `#6b7a74` | solid, What if only          |
 
 The three hues pass a check for colour-blind separation (lowest difference 16.4) and 3:1 contrast on white.
-Re-check them before changing any. Red is reserved for a shortfall. Values are available by touch, by slider
+Re-check them before changing any. Red is reserved for a shortfall.
+Money never goes below zero: a shortage is a red zone with what is missing a month. The line is drawn from one
+value a year plus every real jump; the figures beside it are exact. Important dates are named under the chart
+(see [ADR-0008](adr/0008-clearer-result-and-chart.md)). Values are available by touch, by slider
 and as a table.
 
 ## Rules for new interface work

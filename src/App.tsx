@@ -10,7 +10,6 @@ import { Toaster, toast } from 'sonner';
 import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { evaluate } from './engine';
-import { BalancesEditor, HomeEditor, ItemEditor, SettingsEditor } from './screens/Editor';
 import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
 import { Start } from './screens/Start';
@@ -55,6 +54,11 @@ function usePlanLinks() {
   }, []);
 }
 
+const loadEditor = () => import('./screens/Editor');
+const BalancesEditor = lazy(() => loadEditor().then((m) => ({ default: m.BalancesEditor })));
+const HomeEditor = lazy(() => loadEditor().then((m) => ({ default: m.HomeEditor })));
+const ItemEditor = lazy(() => loadEditor().then((m) => ({ default: m.ItemEditor })));
+const SettingsEditor = lazy(() => loadEditor().then((m) => ({ default: m.SettingsEditor })));
 const loadExamples = () => import('./screens/Examples');
 const Examples = lazy(() => loadExamples().then((m) => ({ default: m.Examples })));
 const loadExtras = () => import('./screens/Extras');
@@ -99,6 +103,7 @@ function Shell() {
   usePlanLinks();
   useEffect(() => {
     // Offline before the first download: each tries again when it is opened.
+    loadEditor().catch(() => undefined);
     loadWhatIf().catch(() => undefined);
     loadExtras().catch(() => undefined);
     loadExamples().catch(() => undefined);
@@ -311,7 +316,9 @@ function AskBalances() {
         The old version guessed what you have today. The new one starts from your real balances, so
         please enter them once. Your income, spending and debts were kept.
       </p>
-      <BalancesEditor plan={plan} onDone={() => navigate('/')} />
+      <Suspense fallback={null}>
+        <BalancesEditor plan={plan} onDone={() => navigate('/')} />
+      </Suspense>
       <Button variant="secondary" className="w-full" onClick={() => navigate('/menu')}>
         Open the menu instead
       </Button>

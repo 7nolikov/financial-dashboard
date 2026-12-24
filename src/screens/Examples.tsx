@@ -4,10 +4,11 @@ import { useStore } from '../state/store';
 import { Card, IconBadge } from '../ui/kit';
 import { navigate } from '../ui/route';
 import {
+  Armchair,
   Baby,
   Briefcase,
-  Car,
   ChevronRight,
+  CreditCard,
   House,
   KeyRound,
   Sunset,
@@ -18,9 +19,10 @@ const ICONS: Record<string, LucideIcon> = {
   renter: KeyRound,
   homeowner: House,
   parent: Baby,
-  'self-employed': Briefcase,
-  'late-start': Car,
+  'no-job': Briefcase,
+  debts: CreditCard,
   'near-retirement': Sunset,
+  pensioner: Armchair,
 };
 
 export function Examples() {

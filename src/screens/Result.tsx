@@ -47,7 +47,7 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   );
 }
 
-/** First visit: say what the app does, and let people switch between six lives. */
+/** First visit: say what the app does, and let people switch between seven lives. */
 function Intro({ title, summary }: { title: string; summary: string }) {
   const setPreview = useStore((s) => s.setPreview);
   return (

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 import { evaluate, type Plan } from '../src/engine';
 import { PEOPLE } from '../tests/people/people';
 import { expectNoSidewaysScroll, savedPlan } from './helpers';
@@ -18,8 +18,11 @@ const DONE = [
 ];
 const FORMS = ['Add what you spend'];
 
-const lasts = (page: Page) => page.getByTestId('money-lasts').innerText();
-const agesIn = (text: string) => Number(/\d+/.exec(text)![0]) + (text.includes('past') ? 1 : 0);
+/** The answer as shown, and the month it stands for: a duration and an age compare by month. */
+const answer = async (at: Locator) => ({
+  text: (await at.innerText()).replace('past age', 'past'),
+  until: Number(await at.getAttribute('data-until')),
+});
 /** The same advice with another amount is still the same advice. */
 const wording = (title: string) => title.replace(/[\d,.]+/g, '#');
 
@@ -33,7 +36,9 @@ async function followSteps(page: Page): Promise<string[]> {
     expect(new Set(said).size, `repeats itself: ${titles.join(' > ')}`).toBe(said.length);
     if (DONE.includes(title)) return titles;
 
-    const before = (await page.getByTestId('money-lasts').count()) ? agesIn(await lasts(page)) : 0;
+    const before = (await page.getByTestId('money-lasts').count())
+      ? await answer(page.getByTestId('money-lasts'))
+      : { text: '', until: 0 };
     const later = step.getByRole('button', { name: 'I will find out later' });
     await ((await later.count()) ? later : step.getByRole('button')).click();
     if (FORMS.includes(title)) {
@@ -45,9 +50,10 @@ async function followSteps(page: Page): Promise<string[]> {
     await expect(after.or(next).first(), `dead button: ${title}`).toBeVisible();
     await expectNoSidewaysScroll(page);
     if (await after.count()) {
-      expect(agesIn(await after.innerText()), title).toBeGreaterThanOrEqual(before);
+      const now = await answer(after);
+      expect(now.until, title).toBeGreaterThanOrEqual(before.until);
       // The age can stay the same, but then the screen says what the change does.
-      if (agesIn(await after.innerText()) === before && title !== 'Close the gap') {
+      if (now.text === before.text && title !== 'Close the gap') {
         await expect(page.getByTestId('what-if-effect'), `no effect: ${title}`).toBeVisible();
       }
       const keep = page.getByRole('button', { name: 'Keep in my plan' });

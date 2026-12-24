@@ -12,6 +12,7 @@ import { ageRange } from '../state/range';
 import { useStore } from '../state/store';
 import { asThingsAre, pending } from '../state/decisions';
 import { hasPension } from '../state/next-steps';
+import { isLong, lastsUntil, missingAt } from '../state/lasts';
 import { shortAt } from '../state/trial';
 import { verdict, type Verdict } from '../state/verdict';
 import { DEFAULTS, type CheckIn, type Decision } from '../state/validate';
@@ -74,6 +75,9 @@ export function Headline({
   const state =
     today && fine(reached) && !fine(verdict(today.plan, today.evaluation)) ? 'planned' : reached;
   const goal = plan.planningAge;
+  const now = expected.results.ageMonths;
+  const answer = lastsUntil(gap?.startAgeMonths, now, goal);
+  const missing = (month: number) => missingAt(expected.points, month - now, euros);
 
   if (state === 'unknown') {
     return (
@@ -89,31 +93,40 @@ export function Headline({
     <Card className="!p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span aria-hidden className="text-sm font-medium lg:text-base text-muted-foreground">
-          {waiting.length === 0 ? 'Money lasts' : gap ? 'As decided,' : 'As decided, it lasts'}
-          {gap && ' until about'}
+          {waiting.length === 0 ? 'Money lasts' : 'As decided,'}
+          {gap ? (answer.soon ? ' about' : ' until about') : waiting.length > 0 && ' it lasts'}
         </span>
         <OutlookBadge state={state} />
       </div>
-      <h1 className="text-[2.6rem] font-bold leading-[1.15] tracking-tight">
-        <span className="sr-only">{gap ? 'Money lasts until about ' : 'Money lasts '}</span>
-        <span data-testid="money-lasts">
-          {gap ? `age ${years(gap.startAgeMonths)}` : `past age ${goal}`}
+      <h1
+        className={`font-bold leading-[1.15] tracking-tight ${answer.soon ? 'text-[2rem]' : 'text-[2.6rem]'}`}
+      >
+        <span className="sr-only">
+          {gap ? `Money lasts ${answer.soon ? '' : 'until '}about ` : 'Money lasts '}
+        </span>
+        <span data-testid="money-lasts" data-until={answer.until}>
+          {gap ? answer.text : `past age ${goal}`}
         </span>
       </h1>
       <LifeBar plan={plan} results={expected.results} />
       <div className="mt-4 space-y-2">
-        {today && <Today today={today} count={waiting.length} shortAt={gap?.startAgeMonths} />}
+        {today && <Today today={today} count={waiting.length} planned={answer.text} />}
         {state === 'noPension' && <WithPension plan={plan} />}
         {gap?.lasting && state !== 'noPension' && (
           <p>
             That is <strong>{yearsShort(goal, gap.startAgeMonths)}</strong> short of your goal of{' '}
-            {goal}. By then about {roughMoney(gap.depth[euros])} would be missing in total.
+            {goal}. <Missing first={missing(gap.startAgeMonths)} later={missing(goal * 12)} />
           </p>
         )}
         {gap && !gap.lasting && (
           <p>
-            Then you are short for {duration(gap.months)}, by up to about{' '}
-            <strong>{roughMoney(gap.depth[euros])}</strong>. After that it recovers
+            Then you are short for {duration(gap.months)}, by{' '}
+            <strong>
+              {isLong(gap) && missing(gap.startAgeMonths) >= 1
+                ? `about ${roughMoney(missing(gap.startAgeMonths))} a month`
+                : `up to about ${roughMoney(gap.depth[euros])}`}
+            </strong>
+            . After that it recovers
             {next ? `, until money falls short again at ${years(next.startAgeMonths)}` : ''}.
           </p>
         )}
@@ -123,22 +136,15 @@ export function Headline({
             point faster.
           </p>
         )}
-        {reached === 'tight' && cautiousGap && (
-          <p>
-            You reach your goal of {goal} if things go as expected. If investments earn 2 points
-            less and prices rise 1 point faster, money lasts until{' '}
-            {years(cautiousGap.startAgeMonths)}.
-          </p>
+        {reached === 'tight' && <p>You reach your goal of {goal} if things go as expected.</p>}
+        {state !== 'noPension' && reached !== 'holds' && (
+          <Uncertainty
+            plan={plan}
+            now={now}
+            answer={answer}
+            cautious={cautiousGap?.startAgeMonths}
+          />
         )}
-        {gap &&
-          state !== 'noPension' &&
-          cautiousGap &&
-          cautiousGap.startAgeMonths < gap.startAgeMonths && (
-            <p className="text-sm text-muted-foreground">
-              In the cautious case it lasts until {years(cautiousGap.startAgeMonths)}.
-            </p>
-          )}
-        {state !== 'noPension' && <Range plan={plan} />}
         {gap && state !== 'noPension' && !hasPension(plan) && (
           <p className="text-sm text-muted-foreground">
             No state pension is entered, so it counts as 0.
@@ -150,33 +156,45 @@ export function Headline({
   );
 }
 
+/** A monthly amount is something people can compare with their pay, unlike a sum over decades. */
+function Missing({ first, later }: { first: number; later: number }) {
+  if (first < 1) return null;
+  const changes = later >= 1 && Math.abs(later - first) > first * 0.2;
+  return (
+    <>
+      Then about <strong>{roughMoney(first)} a month</strong> is missing
+      {changes && `, later about ${roughMoney(later)}`}.
+    </>
+  );
+}
+
 /** What is only intended is never shown as if it had happened. */
 function Today({
   today,
   count,
-  shortAt: planned,
+  planned,
 }: {
   today: { plan: Plan; evaluation: Evaluation };
   count: number;
-  /** When money falls short with the decisions counted in. */
-  shortAt?: number;
+  /** The answer with the decisions counted in. */
+  planned: string;
 }) {
-  const gap = today.evaluation.expected.results.shortfalls[0];
-  const age = (months?: number) => (months === undefined ? null : years(months));
-  const same = age(gap?.startAgeMonths) === age(planned);
+  const { ageMonths, shortfalls } = today.evaluation.expected.results;
+  const { text, soon } = lastsUntil(
+    shortfalls[0]?.startAgeMonths,
+    ageMonths,
+    today.plan.planningAge,
+  );
   return (
     <p className="rounded-xl bg-muted p-3 text-sm" data-testid="as-things-are">
       This counts on {count === 1 ? 'a decision' : `${count} decisions`} you have not carried out
       yet.{' '}
-      {same ? (
+      {text === planned ? (
         `Without ${count === 1 ? 'it' : 'them'}, money lasts just as long.`
       ) : (
         <>
-          As things are today, money lasts{' '}
-          <strong>
-            {gap ? `until ${years(gap.startAgeMonths)}` : `past ${today.plan.planningAge}`}
-          </strong>
-          .
+          As things are today, money lasts {shortfalls.length > 0 && !soon && 'until '}
+          <strong>{text}</strong>.
         </>
       )}
     </p>
@@ -214,21 +232,45 @@ function WithPension({ plan }: { plan: Plan }) {
   );
 }
 
-/** Nobody knows their numbers exactly, so say how much that matters and what to check. */
-function Range({ plan }: { plan: Plan }) {
+/** Nobody knows their numbers or the future exactly: one line for both, and what to check. */
+function Uncertainty({
+  plan,
+  now,
+  answer,
+  cautious,
+}: {
+  plan: Plan;
+  now: number;
+  answer: ReturnType<typeof lastsUntil>;
+  cautious?: number;
+}) {
   const { low, high, check } = useMemo(() => ageRange(plan), [plan]);
-  const [from, to] = [low, high].map((m) => (m === null ? `past ${plan.planningAge}` : years(m)));
+  const say = (month: number) => {
+    if (month === Infinity) return `past ${plan.planningAge}`;
+    // Time left is compared with time left, and an age with an age.
+    const left = Math.max(0, month - now);
+    if (!answer.soon) return `${years(month)}`;
+    return left < 24 ? duration(left) : `${years(left)} years`;
+  };
+  const [least, most] = [low ?? Infinity, high ?? Infinity];
+  const worst = Math.min(least, cautious ?? Infinity);
+  const [from, to] = [say(worst), say(most)];
+  const same = from === to || most - worst < 6;
+  const reasons = [
+    say(least) !== say(most) && `your ${check} is 5% off`,
+    worst < least && 'returns and prices turn out worse',
+  ].filter(Boolean);
   return (
     <p className="text-sm text-muted-foreground" data-testid="range">
-      {from === to ? (
-        `Still ${low === null ? from : `about ${from}`} if your numbers are 5% off.`
+      {same ? (
+        'This hardly changes if your numbers are a little off.'
       ) : (
         <>
-          If your {check} is 5% off, it is{' '}
+          It can be{' '}
           <strong className="text-foreground">
-            {high === null ? `anywhere from ${from} to ${to}` : `between ${from} and ${to}`}
-          </strong>
-          . Check that number first.
+            {most === Infinity ? `anywhere from ${from} to ${to}` : `between ${from} and ${to}`}
+          </strong>{' '}
+          if {reasons.join(' or ')}.{say(least) !== say(most) && ` Check your ${check} first.`}
         </>
       )}
     </p>
