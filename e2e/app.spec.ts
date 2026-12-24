@@ -1,0 +1,318 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+import v1 from '../tests/state/v1-fixture.json' with { type: 'json' };
+import { expectNoSidewaysScroll, isPhone, openTab, savedPlan, startPlan } from './helpers';
+
+const seed = (page: Page, content: string) =>
+  page.addInitScript((c) => {
+    if (!sessionStorage.getItem('seeded')) localStorage.setItem('flt-state', c);
+    sessionStorage.setItem('seeded', '1');
+  }, content);
+
+const allScreens = [
+  '',
+  '#/plan',
+  '#/scenarios',
+  '#/menu',
+  '#/share',
+  '#/help',
+  '#/plan/incomes/new',
+  '#/plan/investments/new',
+  '#/plan/debts/new',
+  '#/plan/home',
+  '#/plan/basics',
+  '#/plan/balances',
+];
+
+test('five answers give a result that fits the first screen (M2, M3)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await startPlan(page);
+  await expect(page.getByTestId('money-lasts')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('This is a rough estimate.')).toBeVisible();
+  await expect(page.getByText('No state pension is entered, so it counts as 0.')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('hand-checked result: €120,000 covers a €500 gap for 20 years (R8)', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-05-10T12:00:00'));
+  await startPlan(page, {
+    birth: '1959-05-20',
+    pay: '0',
+    spending: '1900',
+    savings: '120000',
+    pension: '1400',
+  });
+  await page.goto('./#/plan/assumptions');
+  await page.getByLabel('Yearly rise in prices').fill('0');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto('./#/');
+  await expect(page.getByTestId('money-lasts')).toHaveText('age 87');
+  await expect(page.getByText('€500 a month')).toBeVisible();
+});
+
+test('answers survive leaving in the middle', async ({ page }) => {
+  await page.goto('./#/start/2');
+  await page.getByLabel('Monthly take-home pay').fill('2100');
+  await page.reload();
+  await expect(page.getByLabel('Monthly take-home pay')).toHaveValue('2100');
+});
+
+test('entries can be added, edited in place, deleted and restored (U2, U4)', async ({ page }) => {
+  await startPlan(page);
+  await openTab(page, 'My plan');
+  await page.getByRole('button', { name: 'Add savings or investment' }).click();
+  await page.getByLabel('Name').fill('Index fund');
+  await page.getByLabel('Value today').fill('12.500,50');
+  await page.getByLabel('Expected yearly return').fill('4,5');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('link', { name: /Index fund/ }).click();
+  await page.getByLabel('Value today').fill('13000');
+  await page.getByRole('button', { name: 'Save' }).click();
+  expect((await savedPlan(page)).investments).toMatchObject([{ balance: 13000, rate: 0.045 }]);
+
+  await page.getByRole('link', { name: /Index fund/ }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await expect.poll(async () => (await savedPlan(page)).investments).toHaveLength(0);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await savedPlan(page)).investments).toHaveLength(1);
+});
+
+test('refused input says why beside the field (U3)', async ({ page }) => {
+  await startPlan(page);
+  await page.goto('./#/plan/debts/new');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Enter name.')).toBeVisible();
+  await expect(page.getByLabel('Name')).toBeFocused();
+  await page.getByLabel('Name').fill('Card');
+  await page.getByLabel('Amount still owed').fill('10000');
+  await page.getByLabel('Yearly interest rate').fill('24');
+  await page.getByLabel('Monthly payment').fill('150');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/Interest alone is €200 a month/)).toBeVisible();
+});
+
+test('Back closes the editor and keeps what was typed (M8)', async ({ page }) => {
+  await startPlan(page);
+  await openTab(page, 'My plan');
+  await page.getByRole('button', { name: 'Add income' }).click();
+  await page.getByLabel('Name').fill('Side job');
+  await page.goBack();
+  await expect(page.getByLabel('Name')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Add income' })).toBeVisible();
+  await page.getByRole('button', { name: 'Add income' }).click();
+  await expect(page.getByLabel('Name')).toHaveValue('Side job');
+});
+
+test('looking at an example never changes your plan (U4)', async ({ page }) => {
+  await startPlan(page);
+  const before = await savedPlan(page);
+  await openTab(page, 'Scenarios');
+  await page.getByRole('button', { name: /Homeowner with a mortgage/ }).click();
+  await expect(page.getByText('Viewing:')).toBeVisible();
+  expect(await savedPlan(page)).toEqual(before);
+  await page.getByRole('button', { name: 'Back to my plan' }).click();
+  await expect(page.getByText('Viewing:')).toBeHidden();
+});
+
+test('sharing the app reveals nothing; sharing the plan asks first (P2, P3)', async ({ page }) => {
+  await startPlan(page);
+  await page.goto('./#/share');
+  await expect(page.getByTestId('app-link')).toHaveText(/\/financial-dashboard\/$/);
+  await expect(page.getByTestId('plan-link')).toBeHidden();
+  await page.getByLabel('I understand what this link reveals').check();
+  const link = (await page.getByTestId('plan-link').textContent())!;
+  const data = Buffer.from(link.split('#plan=')[1]!, 'base64url').toString();
+  expect(data).toContain('"birthDate":"1986-05-01"');
+  expect(data).not.toContain('1986-05-20');
+
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('about:blank');
+  await page.goto(link);
+  await expect(page.getByText('Viewing:')).toBeVisible();
+  expect(page.url()).not.toContain('plan=');
+});
+
+test('export and import bring a plan back (D3)', async ({ page }) => {
+  await startPlan(page);
+  const before = await savedPlan(page);
+  await page.goto('./#/menu');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Save a copy of my plan/ }).click();
+  const file = await (await download).path();
+  await page.getByRole('button', { name: 'Delete my plan' }).click();
+  await expect.poll(() => savedPlan(page)).toBeNull();
+  await page.goto('./#/menu');
+  const input = page.getByLabel('Open a plan file');
+  await input.setInputFiles({
+    name: 'x.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from('{}'),
+  });
+  await expect(page.getByText(/not a plan saved from this app/)).toBeVisible();
+  await input.setInputFiles(file);
+  await expect.poll(() => savedPlan(page)).toEqual(before);
+});
+
+test('damaged storage leaves a usable app and keeps the data (D1)', async ({ page }) => {
+  await seed(page, '{"state":{"plan":{"incomes":null}},"version":2}');
+  await page.goto('./');
+  await expect(page.getByText(/could not be read/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Start my plan' })).toBeVisible();
+  await page.goto('./#/menu');
+  await expect(page.getByRole('button', { name: 'Download unreadable data' })).toBeVisible();
+});
+
+test('a version 1 plan is upgraded and asks for balances (D2)', async ({ page }) => {
+  await seed(page, JSON.stringify(v1));
+  await page.goto('./');
+  await expect(page.getByTestId('money-lasts')).toBeHidden();
+  await page.getByLabel('Cash and current accounts').fill('8000');
+  await page.getByLabel('ETF').fill('15000');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByTestId('money-lasts')).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId('money-lasts')).toBeVisible();
+  expect((await savedPlan(page)).investments[0].balance).toBe(15000);
+});
+
+test('only contacts its own address (P1)', async ({ page, baseURL }) => {
+  const outside: string[] = [];
+  page.on('request', (r) => {
+    if (/^https?:/.test(r.url()) && !r.url().startsWith(new URL(baseURL!).origin))
+      outside.push(r.url());
+  });
+  await startPlan(page);
+  for (const screen of allScreens) await page.goto(`./${screen}`);
+  expect(outside).toEqual([]);
+});
+
+test('assumptions and limits are reachable from the result (H2)', async ({ page }) => {
+  await startPlan(page);
+  await page.getByRole('link', { name: 'How this is worked out' }).click();
+  await expect(page.getByText('This is a planning tool, not financial advice.')).toBeVisible();
+});
+
+test('no sideways scroll on any screen (M1, U6)', async ({ page }) => {
+  await startPlan(page);
+  await page.goto('./#/plan/debts/new');
+  for (const screen of allScreens) {
+    await page.goto(`./${screen}`);
+    await expectNoSidewaysScroll(page);
+  }
+});
+
+test('text at 200% stays inside the screen (M11)', async ({ page }) => {
+  test.skip(!isPhone(page), 'the narrowest layout is the hard case');
+  await startPlan(page);
+  for (const screen of [...allScreens, '#/start/5']) {
+    await page.goto(`./${screen}`);
+    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '32px'));
+    await expectNoSidewaysScroll(page);
+  }
+});
+
+test('targets are at least 44 px high (M4)', async ({ page }) => {
+  test.skip(!isPhone(page), 'touch sizes apply to phones');
+  await startPlan(page);
+  for (const screen of allScreens) {
+    await page.goto(`./${screen}`);
+    const small = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll<HTMLElement>(
+          'button, nav a, main a, select, input:not([type=checkbox])',
+        ),
+      ]
+        .filter((el) => !el.closest('[data-sonner-toaster]') && !el.closest('p, li'))
+        .map((el) => ({
+          text: el.innerText || el.getAttribute('name'),
+          h: el.getBoundingClientRect().height,
+        }))
+        .filter((x) => x.h > 0 && x.h < 43.5),
+    );
+    expect(small, screen).toEqual([]);
+  }
+});
+
+test('meets automated WCAG 2.2 AA checks (U5)', async ({ page }) => {
+  test.setTimeout(60_000);
+  await startPlan(page);
+  for (const screen of [...allScreens, '#/start/5']) {
+    await page.goto(`./${screen}`);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .exclude('[data-sonner-toaster]')
+      .analyze();
+    expect(violations.map((v) => `${screen} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  }
+});
+
+test('the desktop result fits without page scroll (U6)', async ({ page }) => {
+  test.skip(isPhone(page), 'desktop layout');
+  await startPlan(page);
+  const extra = await page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    return main.scrollHeight - main.clientHeight;
+  });
+  expect(extra).toBeLessThanOrEqual(0);
+});
+
+test('chart: buttons, slider and series', async ({ page }) => {
+  await startPlan(page);
+  await page.getByRole('button', { name: '10 years' }).click();
+  await page.getByRole('slider', { name: 'Look at age' }).fill('120');
+  await expect(page.getByText('Age 50', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'Net worth' }).click();
+  await expect(page.getByRole('button', { name: 'Net worth' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
+test('switching euros changes the chart only, never the answers (C1)', async ({ page }) => {
+  await startPlan(page);
+  const answers = () =>
+    page.locator('main section').filter({ hasText: 'Money lasts until' }).innerText();
+  const before = await answers();
+  await page.getByRole('slider', { name: 'Look at age' }).fill('240');
+  await page.getByRole('button', { name: 'Future €' }).click();
+  expect(await answers()).toBe(before);
+});
+
+test('a vertical swipe on the chart scrolls the page (M7)', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(
+    browserName !== 'chromium' || !isPhone(page),
+    'touch gestures need the Chrome protocol',
+  );
+  await startPlan(page);
+  const chart = page.getByRole('img', { name: /Line chart/ });
+  await chart.scrollIntoViewIfNeeded();
+  const top = () => page.evaluate(() => document.querySelector('main')!.scrollTop);
+  const before = await top();
+  const box = (await chart.boundingBox())!;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Input.synthesizeScrollGesture', {
+    x: 180,
+    y: box.y + box.height / 2,
+    yDistance: -120,
+    gestureSourceType: 'touch',
+  });
+  expect(await top()).toBeGreaterThan(before + 60);
+});
+
+test('starts offline with the HTTP cache off (D4)', async ({ page, context, browserName }) => {
+  test.skip(browserName !== 'chromium', 'cache control needs the Chrome protocol');
+  await startPlan(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  const cdp = await context.newCDPSession(page);
+  await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+  await cdp.send('Network.clearBrowserCache');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByTestId('money-lasts')).toBeVisible();
+});

@@ -1,203 +1,200 @@
 import { create } from 'zustand';
-import { persist, createJSONStorage } from 'zustand/middleware';
-import { sanitizeSharedState } from '../lib/validation/shared-state';
-import { presets, STATE_VERSION } from './presets';
+import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
+import type { Debt, Expense, Home, Income, Investment, Plan } from '../engine';
+import { currentMonth } from './clock';
+import { migrateV1 } from './migrate-v1';
+import { isRecord, readPlan } from './validate';
 
-export type AgeMonth = { ageYears: number; monthIndex: number };
+export const STORAGE_KEY = 'flt-state';
+export const V1_BACKUP_KEY = 'flt-state-v1-backup';
+export const DAMAGED_KEY = 'flt-state-damaged';
+export const STATE_VERSION = 2;
 
-export type Recurrence =
-  | { kind: 'one_time'; at: AgeMonth }
-  | { kind: 'recurring'; start: AgeMonth; end?: AgeMonth; everyMonths: number };
+/** Raw answers of the first-use steps, kept so an interrupted visit loses nothing. */
+export type StartDraft = Record<string, string | boolean>;
 
-export type Income = {
-  id: string;
-  label: string;
-  amount: number;
-  recurrence: Recurrence;
-  category?: string;
-};
-export type Expense = {
-  id: string;
-  label: string;
-  amount: number;
-  recurrence: Recurrence;
-  category?: string;
-};
-
-export type Investment = {
-  id: string;
-  label: string;
-  principal: number;
-  recurringAmount?: number;
-  recurrence: Recurrence;
-  model: {
-    type: 'fixed' | 'yearlyTable';
-    fixedRate?: number;
-    yearlyRates?: Record<number, number>;
-  };
+type Saved = {
+  plan: Plan | null;
+  /** Built from the five first-use answers only. */
+  rough: boolean;
+  /** Migrated from version 1; results wait until balances are entered. */
+  needsBalances: boolean;
+  startDraft: StartDraft;
+  /** The "protect your data" explanation is shown once. */
+  safetyTipSeen: boolean;
 };
 
-export type Loan = {
-  id: string;
-  label: string;
-  principal: number; // initial loan amount
-  monthlyPayment: number; // fixed monthly payment
-  recurrence: Recurrence; // when payments start/end
-  interestRate: number; // APR
-  category?: string; // mortgage, student, car, etc.
+export type Lists = {
+  incomes: Income;
+  expenses: Expense;
+  investments: Investment;
+  debts: Debt;
+};
+export type ListName = keyof Lists;
+
+/** An example or a shared plan being looked at. Never replaces the user's own. */
+export type Preview = { title: string; plan: Plan };
+
+type Store = Saved & {
+  preview: Preview | null;
+  setPlan: (plan: Plan, options?: { rough?: boolean }) => void;
+  update: (change: Partial<Plan>) => void;
+  save: <K extends ListName>(list: K, item: Lists[K]) => void;
+  remove: (list: ListName, id: string) => void;
+  setHome: (home: Home | undefined) => void;
+  deletePlan: () => void;
+  setPreview: (preview: Preview | null) => void;
+  setStartDraft: (draft: StartDraft) => void;
+  markSafetyTipSeen: () => void;
 };
 
-export type SafetySavingsRule = {
-  id: string;
-  label: string;
-  start: AgeMonth;
-  end?: AgeMonth;
-  monthsCoverage: number;
-  monthlyExpenses: number;
-};
-export type Retirement = { age: number; withdrawalRate: number };
-export type Milestone = { id: string; at: AgeMonth; label: string };
-
-export type InflationConfig = {
-  mode: 'single' | 'yearlyTable' | 'imported';
-  baseYear: number;
-  singleRate?: number;
-  yearlyRates?: Record<number, number>;
-  importedMeta?: { name: string; rows: number };
-  display: { seriesMode: 'nominal' | 'real' };
+const EMPTY: Saved = {
+  plan: null,
+  rough: false,
+  needsBalances: false,
+  startDraft: {},
+  safetyTipSeen: false,
 };
 
-export type CoreState = {
-  version: number;
-  dobISO: string;
-  incomes: Income[];
-  expenses: Expense[];
-  investments: Investment[];
-  loans: Loan[];
-  safetySavings: SafetySavingsRule[];
-  retirement?: Retirement;
-  milestones: Milestone[];
-  inflation: InflationConfig;
-  chart: { zoom: { minMonth: number; maxMonth: number } };
-};
+/** Problems with this browser's storage. Separate, so reporting one never saves. */
+export const useStorageStatus = create<{ damaged: boolean; saveFailed: boolean }>(() => ({
+  damaged: false,
+  saveFailed: false,
+}));
 
-export type PresetName = 'worker' | 'investor' | 'businessman' | 'loaner' | 'gig' | 'average';
-
-export type Store = CoreState & {
-  // Which preset is currently loaded, or 'custom' once the user edits anything.
-  // UI-only (not persisted) — drives the always-visible scenario switcher.
-  activePreset: PresetName | 'custom';
-  setDOB: (iso: string) => void;
-  addIncome: (i: Income) => void;
-  addExpense: (e: Expense) => void;
-  addInvestment: (inv: Investment) => void;
-  addLoan: (loan: Loan) => void;
-  removeIncome: (id: string) => void;
-  removeExpense: (id: string) => void;
-  removeInvestment: (id: string) => void;
-  removeLoan: (id: string) => void;
-  removeSafetySavings: (id: string) => void;
-  setZoom: (minMonth: number, maxMonth: number) => void;
-  setInflation: (infl: Partial<InflationConfig>) => void;
-  setRetirement: (r: Retirement) => void;
-  openShare: boolean;
-  setOpenShare: (v: boolean) => void;
-  loadPreset: (presetName: PresetName) => void;
-  reset: () => void;
-  clearAllData: () => void;
-};
-
-const CURRENT_VERSION = STATE_VERSION;
-const STORAGE_KEY = 'flt-state';
-
-const dummyState = (): CoreState => presets.worker();
-
-function migrateState(persisted: unknown): CoreState {
-  if (!persisted || typeof persisted !== 'object') return dummyState();
-  // Add future migrations here based on persisted.version.
-  // Sanitize before merging: localStorage can be corrupted or edited, and a
-  // malformed shape here would crash computeSeries() on every load. Validated
-  // fields override the defaults; invalid ones fall back to the defaults.
-  const safe = sanitizeSharedState(persisted) ?? {};
-  return { ...dummyState(), ...safe, version: CURRENT_VERSION };
+function keepCopy(key: string, content: string | null) {
+  try {
+    if (content) localStorage.setItem(key, content);
+  } catch {
+    // No room for a copy; the original is still under its own key.
+  }
 }
+
+/** Reads any saved state safely. Runs on every load, not only on upgrades (D1). */
+export function readSaved(raw: unknown): Saved {
+  if (!isRecord(raw)) return EMPTY;
+  const plan = readPlan(raw['plan']);
+  const draft: StartDraft = {};
+  if (isRecord(raw['startDraft'])) {
+    for (const [k, v] of Object.entries(raw['startDraft']).slice(0, 20)) {
+      if (typeof v === 'boolean' || (typeof v === 'string' && v.length < 100)) draft[k] = v;
+    }
+  }
+  return {
+    plan,
+    rough: plan !== null && raw['rough'] === true,
+    needsBalances: plan !== null && raw['needsBalances'] === true,
+    startDraft: draft,
+    safetyTipSeen: raw['safetyTipSeen'] === true,
+  };
+}
+
+/** Whether saved data held a plan that could not be read. */
+const lostPlan = (raw: unknown, saved: Saved) =>
+  saved.plan === null && isRecord(raw) && raw['plan'] !== null && raw['plan'] !== undefined;
+
+const storage: PersistStorage<Saved> = {
+  getItem: (name) => {
+    let content: string | null = null;
+    try {
+      content = localStorage.getItem(name);
+      if (content === null) return null;
+      const stored: unknown = JSON.parse(content);
+      if (!isRecord(stored) || !isRecord(stored['state'])) throw new Error('Unexpected shape');
+
+      if (stored['version'] === STATE_VERSION) {
+        const state = readSaved(stored['state']);
+        if (lostPlan(stored['state'], state)) throw new Error('Unreadable plan');
+        return { version: STATE_VERSION, state };
+      }
+      const plan = migrateV1(stored['state'], currentMonth());
+      if (!plan) throw new Error('Unreadable version 1 plan');
+      keepCopy(V1_BACKUP_KEY, content);
+      return { version: STATE_VERSION, state: { ...EMPTY, plan, needsBalances: true } };
+    } catch {
+      keepCopy(DAMAGED_KEY, content);
+      if (content !== null) useStorageStatus.setState({ damaged: true });
+      return null;
+    }
+  },
+  setItem: (name, value: StorageValue<Saved>) => {
+    try {
+      localStorage.setItem(name, JSON.stringify(value));
+      if (useStorageStatus.getState().saveFailed) useStorageStatus.setState({ saveFailed: false });
+    } catch {
+      useStorageStatus.setState({ saveFailed: true });
+    }
+  },
+  removeItem: (name) => localStorage.removeItem(name),
+};
 
 export const useStore = create<Store>()(
   persist(
-    (set, get) => ({
-      ...dummyState(),
-      // dummyState() is the worker preset, so that's the initial active scenario.
-      activePreset: 'worker',
-      // Any manual edit means the state no longer matches a named preset.
-      setDOB: (iso) => set({ dobISO: iso, activePreset: 'custom' }),
-      addIncome: (i) => set({ incomes: [...get().incomes, i], activePreset: 'custom' }),
-      addExpense: (e) => set({ expenses: [...get().expenses, e], activePreset: 'custom' }),
-      addInvestment: (inv) =>
-        set({ investments: [...get().investments, inv], activePreset: 'custom' }),
-      addLoan: (loan) => set({ loans: [...get().loans, loan], activePreset: 'custom' }),
-      removeIncome: (id) =>
-        set({ incomes: get().incomes.filter((i) => i.id !== id), activePreset: 'custom' }),
-      removeExpense: (id) =>
-        set({ expenses: get().expenses.filter((e) => e.id !== id), activePreset: 'custom' }),
-      removeInvestment: (id) =>
-        set({ investments: get().investments.filter((i) => i.id !== id), activePreset: 'custom' }),
-      removeLoan: (id) =>
-        set({ loans: get().loans.filter((l) => l.id !== id), activePreset: 'custom' }),
-      removeSafetySavings: (id) =>
-        set({
-          safetySavings: get().safetySavings.filter((s) => s.id !== id),
-          activePreset: 'custom',
-        }),
-      setZoom: (minMonth, maxMonth) => set({ chart: { zoom: { minMonth, maxMonth } } }),
-      setInflation: (infl) =>
-        set({ inflation: { ...get().inflation, ...infl }, activePreset: 'custom' }),
-      setRetirement: (r) => set({ retirement: r, activePreset: 'custom' }),
-      openShare: false,
-      setOpenShare: (v) => set({ openShare: v }),
-      loadPreset: (presetName) => set({ ...presets[presetName](), activePreset: presetName }),
-      reset: () => set({ ...presets.worker(), activePreset: 'worker' }),
-      clearAllData: () =>
-        set({
-          ...presets.worker(),
-          incomes: [],
-          expenses: [],
-          investments: [],
-          loans: [],
-          safetySavings: [],
-          milestones: [],
-          activePreset: 'custom',
-        }),
-    }),
+    (set, get) => {
+      const edit = (change: (plan: Plan) => Plan) => {
+        const { plan } = get();
+        if (plan) set({ plan: change(plan) });
+      };
+      return {
+        ...EMPTY,
+        preview: null,
+        setPlan: (plan, options) =>
+          set({
+            plan,
+            rough: options?.rough ?? false,
+            needsBalances: false,
+            preview: null,
+            startDraft: {},
+          }),
+        update: (change) => edit((plan) => ({ ...plan, ...change })),
+        save: (list, item) => {
+          edit((plan) => {
+            const items = plan[list] as { id: string }[];
+            const exists = items.some((i) => i.id === item.id);
+            return {
+              ...plan,
+              [list]: exists ? items.map((i) => (i.id === item.id ? item : i)) : [...items, item],
+            };
+          });
+          set({ rough: false });
+        },
+        remove: (list, id) =>
+          edit((plan) => ({
+            ...plan,
+            [list]: (plan[list] as { id: string }[]).filter((i) => i.id !== id),
+          })),
+        setHome: (home) => {
+          edit((plan) => {
+            const next = { ...plan };
+            delete next.home;
+            return home ? { ...next, home } : next;
+          });
+          set({ rough: false });
+        },
+        deletePlan: () => set({ ...EMPTY, safetyTipSeen: get().safetyTipSeen, preview: null }),
+        setPreview: (preview) => set({ preview }),
+        setStartDraft: (startDraft) => set({ startDraft }),
+        markSafetyTipSeen: () => set({ safetyTipSeen: true }),
+      };
+    },
     {
       name: STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
-      version: CURRENT_VERSION,
-      migrate: (persisted, _version) => migrateState(persisted),
-      // Persist only financial data — exclude UI-only fields (zoom, openShare)
-      // so that zooming and opening modals does NOT write to localStorage.
-      partialize: ({
-        version,
-        dobISO,
-        incomes,
-        expenses,
-        investments,
-        loans,
-        safetySavings,
-        retirement,
-        milestones,
-        inflation,
-      }) => ({
-        version,
-        dobISO,
-        incomes,
-        expenses,
-        investments,
-        loans,
-        safetySavings,
-        retirement,
-        milestones,
-        inflation,
+      version: STATE_VERSION,
+      storage,
+      partialize: ({ plan, rough, needsBalances, startDraft, safetyTipSeen }) => ({
+        plan,
+        rough,
+        needsBalances,
+        startDraft,
+        safetyTipSeen,
       }),
     },
   ),
 );
+
+/** Saves today's balances and moves the plan's starting month to now. */
+export function saveBalances(change: Partial<Plan>) {
+  const { plan } = useStore.getState();
+  if (plan)
+    useStore.setState({ plan: { ...plan, ...change, asOf: currentMonth() }, needsBalances: false });
+}

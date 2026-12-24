@@ -1,6 +1,8 @@
 # Financial Life Tracker
 
-A local-first calculator for mapping income, expenses, investments, debt, and retirement on a 100-year timeline. Runs entirely in the browser — no server, no account, all state in `localStorage`.
+A planner for ordinary people in Europe: a salary, rent or a mortgage, some debt, modest savings and a state
+pension. It answers one question: **will my money cover my life, and if not, when does it fall short?** It runs
+entirely in the browser, with no server or account.
 
 Live: https://7nolikov.dev/financial-dashboard/
 
@@ -12,36 +14,35 @@ Not a finished product. A working, deployed sandbox.
 
 ## What it does
 
-- 100-year monthly timeline with income, expenses, investments, debt
-- FIRE calculator (time-to-financial-independence projection)
-- Inflation modeling — nominal vs real
-- Six preset scenarios spanning the extremes of European financial life (steady worker, FIRE investor, founder, indebted graduate, gig worker, median European) — realistic 2026 data, net-of-tax amounts, recorded EU inflation history (see `docs/DATA_DESIGN.md`)
-- Export / share results
+- A first result from five answers, with more detail when you want it
+- Money left each month, safety buffer, debt-free age, retirement gap, and how long the money lasts
+- Every plan calculated twice: as expected, and with weaker returns and faster price rises
+- Homes, mortgages and locked workplace pensions
+- Works offline, installs from the browser, and saves to a file
 
 ## Tech stack
 
-| Layer     | Tech                                 |
-| --------- | ------------------------------------ |
-| Framework | React 18 + TypeScript                |
-| Build     | Vite                                 |
-| Styling   | Tailwind CSS                         |
-| Charts    | Visx (D3-based)                      |
-| State     | Zustand, persisted to `localStorage` |
-| Testing   | Vitest + Playwright                  |
-| Deploy    | GitHub Pages via Actions             |
+React 18, TypeScript, Vite, Tailwind CSS, Zustand and visx. Tested with Vitest and Playwright. Deployed to GitHub
+Pages.
 
 ## Development
 
 ```bash
 pnpm install
 pnpm dev
+pnpm test        # unit tests
+pnpm test:tz     # the same in other time zones
 pnpm build
-pnpm test
+pnpm size        # JavaScript budget; needs a build
+pnpm e2e         # browser tests; needs a build and `pnpm exec playwright install`
 pnpm lint
 pnpm typecheck
 ```
 
-See [`docs/`](docs/) for architecture, calculation, and state schema notes.
+Requires Node 24.
+
+Decisions are recorded in [`docs/adr/`](docs/adr/README.md). See also the [data](docs/DATA_DESIGN.md) and
+[interface](docs/DESIGN.md) notes.
 
 ## License
 

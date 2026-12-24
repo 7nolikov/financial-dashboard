@@ -1,76 +1,53 @@
-import React from 'react';
+import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { STORAGE_KEY } from '../state/store';
+import { download } from '../state/transfer';
+import { Button } from '../ui/kit';
 
-interface ErrorBoundaryState {
-  hasError: boolean;
-  error?: Error;
-}
+/** Last resort. Offers the data and a way out, since a reload may fail again. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
 
-interface ErrorBoundaryProps {
-  children: React.ReactNode;
-  fallback?: React.ComponentType<{ error: Error; resetError: () => void }>;
-}
-
-export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  constructor(props: ErrorBoundaryProps) {
-    super(props);
-    this.state = { hasError: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
 
-  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { hasError: true, error };
+  override componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Unexpected error', error, info);
   }
-
-  override componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
-    console.error('ErrorBoundary caught an error:', error, errorInfo);
-  }
-
-  resetError = () => {
-    this.setState({ hasError: false, error: undefined });
-  };
 
   override render() {
-    if (this.state.hasError) {
-      if (this.props.fallback) {
-        const FallbackComponent = this.props.fallback;
-        return <FallbackComponent error={this.state.error!} resetError={this.resetError} />;
-      }
-
-      return (
-        <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-lg border p-6 max-w-md w-full text-center">
-            <div className="text-red-500 text-4xl mb-4">⚠️</div>
-            <h2 className="text-xl font-semibold text-gray-900 mb-2">Something went wrong</h2>
-            <p className="text-gray-600 mb-4">
-              The application encountered an unexpected error. This might be due to invalid data or
-              a temporary issue.
-            </p>
-            <div className="space-y-2">
-              <button
-                onClick={this.resetError}
-                className="w-full px-4 py-2 bg-indigo-600 text-white rounded hover:bg-indigo-700"
-              >
-                Try Again
-              </button>
-              <button
-                onClick={() => window.location.reload()}
-                className="w-full px-4 py-2 border border-gray-300 text-gray-700 rounded hover:bg-gray-50"
-              >
-                Reload Page
-              </button>
-            </div>
-            {process.env['NODE_ENV'] === 'development' && this.state.error && (
-              <details className="mt-4 text-left">
-                <summary className="cursor-pointer text-sm text-gray-500">Error Details</summary>
-                <pre className="mt-2 text-xs text-red-600 bg-red-50 p-2 rounded overflow-auto">
-                  {this.state.error.stack}
-                </pre>
-              </details>
-            )}
-          </div>
-        </div>
-      );
-    }
-
-    return this.props.children;
+    if (!this.state.failed) return this.props.children;
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return (
+      <div className="mx-auto max-w-md space-y-4 p-6">
+        <h1 className="text-2xl font-bold">Something went wrong</h1>
+        <p>Reload the page. If that does not help, save your data and start again.</p>
+        <Button className="w-full" onClick={() => window.location.reload()}>
+          Reload
+        </Button>
+        {stored && (
+          <>
+            <Button
+              variant="secondary"
+              className="w-full"
+              onClick={() => download('financial-plan-raw.json', stored)}
+            >
+              Save my data
+            </Button>
+            <Button
+              variant="danger"
+              className="w-full"
+              onClick={() => {
+                if (!window.confirm('Delete the plan stored in this browser?')) return;
+                localStorage.removeItem(STORAGE_KEY);
+                window.location.assign(import.meta.env.BASE_URL);
+              }}
+            >
+              Delete it and start again
+            </Button>
+          </>
+        )}
+      </div>
+    );
   }
 }

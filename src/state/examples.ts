@@ -1,0 +1,223 @@
+import { parseYearMonth, type Expense, type Income, type Plan } from '../engine';
+import { DEFAULTS } from './validate';
+
+/**
+ * Six ordinary situations. The wage and pension anchors are Eurostat averages;
+ * every other amount is a round illustration. See docs/DATA_DESIGN.md.
+ */
+
+/** Average EU net pay, single worker without children, 2025: €29,954 a year. */
+export const AVERAGE_NET_PAY = 2500;
+/** Average EU old-age pension per beneficiary, 2023: €17,327 a year (gross). */
+export const AVERAGE_PENSION = 1440;
+
+export type Example = { id: string; title: string; summary: string; build: (asOf: string) => Plan };
+
+const DEFAULT_PLAN = {
+  retirementAge: DEFAULTS.retirementAge,
+  planningAge: DEFAULTS.planningAge,
+  inflation: DEFAULTS.inflation,
+  cashRate: DEFAULTS.cashRate,
+  bufferTarget: DEFAULTS.bufferTarget,
+  incomes: [],
+  expenses: [],
+  investments: [],
+  debts: [],
+};
+
+function person(asOf: string, age: number, plan: Partial<Plan> & { cash: number }): Plan {
+  const { year, month } = parseYearMonth(asOf)!;
+  const birthDate = `${year - age}-${String(month).padStart(2, '0')}-01`;
+  return { ...DEFAULT_PLAN, asOf, birthDate, ...plan };
+}
+
+const slug = (label: string) => label.toLowerCase().replace(/[^a-z]+/g, '-');
+const pay = (amount: number, label = 'Salary'): Income => ({
+  id: slug(label),
+  label,
+  amount,
+  frequency: 'monthly',
+  kind: 'employment',
+});
+const pension = (amount: number): Income => ({
+  id: 'state-pension',
+  label: 'State pension',
+  amount,
+  frequency: 'monthly',
+  kind: 'pension',
+  fromAge: DEFAULTS.pensionAge,
+});
+const cost = (label: string, amount: number, over: Partial<Expense> = {}): Expense => ({
+  id: slug(label),
+  label,
+  amount,
+  frequency: 'monthly',
+  ...over,
+});
+const rate = DEFAULTS.investmentRate;
+
+export const EXAMPLES: Example[] = [
+  {
+    id: 'renter',
+    title: 'Renter on an average wage',
+    summary: 'Age 34, rents alone and saves a little each month',
+    build: (asOf) =>
+      person(asOf, 34, {
+        cash: 8000,
+        incomes: [pay(AVERAGE_NET_PAY), pension(AVERAGE_PENSION)],
+        expenses: [
+          cost('Rent', 850),
+          cost('Groceries', 350),
+          cost('Bills', 160),
+          cost('Transport', 140),
+          cost('Everything else', 450),
+        ],
+        investments: [
+          { id: 'fund', label: 'Savings fund', balance: 6000, contribution: 200, rate },
+        ],
+      }),
+  },
+  {
+    id: 'homeowner',
+    title: 'Homeowner with a mortgage',
+    summary: 'Age 41, about halfway through paying for a home',
+    build: (asOf) =>
+      person(asOf, 41, {
+        cash: 12_000,
+        incomes: [pay(2900), pension(1500)],
+        expenses: [
+          cost('Home bills and upkeep', 380),
+          cost('Groceries', 400),
+          cost('Transport', 220),
+          cost('Everything else', 500),
+        ],
+        debts: [{ id: 'mortgage', label: 'Mortgage', balance: 165_000, rate: 0.034, payment: 870 }],
+        home: { value: 260_000, debtId: 'mortgage' },
+        investments: [
+          {
+            id: 'work-pension',
+            label: 'Workplace pension',
+            balance: 28_000,
+            contribution: 150,
+            rate,
+            availableFromAge: 67,
+          },
+        ],
+      }),
+  },
+  {
+    id: 'parent',
+    title: 'Parent paying for childcare',
+    summary: 'Age 36, one child aged 2, a tight budget until school starts',
+    build: (asOf) =>
+      person(asOf, 36, {
+        cash: 5000,
+        incomes: [
+          pay(2600),
+          {
+            id: 'child-benefit',
+            label: 'Child benefit',
+            amount: 250,
+            frequency: 'monthly',
+            kind: 'other',
+            toAge: 52,
+            fixed: true,
+          },
+          pension(AVERAGE_PENSION),
+        ],
+        expenses: [
+          cost('Rent', 950),
+          cost('Groceries', 480),
+          cost('Bills', 200),
+          cost('Transport', 160),
+          cost('Childcare', 480, { toAge: 40 }),
+          cost('Other costs for the child', 250, { toAge: 54 }),
+          cost('Everything else', 300),
+        ],
+        investments: [
+          {
+            id: 'fund',
+            label: 'Savings fund',
+            balance: 3000,
+            contribution: 150,
+            contributeFromAge: 40,
+            rate,
+          },
+        ],
+      }),
+  },
+  {
+    id: 'self-employed',
+    title: 'Self-employed, uneven income',
+    summary: 'Age 45, one good season a year and a small state pension',
+    build: (asOf) =>
+      person(asOf, 45, {
+        cash: 14_000,
+        incomes: [
+          pay(1900, 'Regular work'),
+          { ...pay(5000, 'Busy season'), frequency: 'yearly' },
+          pension(800),
+        ],
+        expenses: [
+          cost('Rent', 700),
+          cost('Groceries', 350),
+          cost('Bills', 180),
+          cost('Transport', 200),
+          cost('Everything else', 520),
+        ],
+        investments: [
+          { id: 'fund', label: 'Savings fund', balance: 15_000, contribution: 150, rate },
+        ],
+      }),
+  },
+  {
+    id: 'late-start',
+    title: 'Aged 50 with little saved',
+    summary: 'Steady job, a car loan and not much put aside yet',
+    build: (asOf) =>
+      person(asOf, 50, {
+        cash: 4000,
+        incomes: [pay(2300), pension(1250)],
+        expenses: [
+          cost('Rent', 750),
+          cost('Groceries', 350),
+          cost('Bills', 180),
+          cost('Transport', 200),
+          cost('Everything else', 420),
+        ],
+        debts: [{ id: 'car', label: 'Car loan', balance: 7000, rate: 0.069, payment: 220 }],
+        investments: [
+          { id: 'fund', label: 'Savings fund', balance: 3000, contribution: 150, rate },
+        ],
+      }),
+  },
+  {
+    id: 'near-retirement',
+    title: 'Aged 62, close to retirement',
+    summary: 'Owns a home, stops work at 65, state pension from 67',
+    build: (asOf) =>
+      person(asOf, 62, {
+        cash: 35_000,
+        retirementAge: 65,
+        incomes: [pay(2700), pension(1500)],
+        expenses: [
+          cost('Home bills and upkeep', 450),
+          cost('Groceries', 420),
+          cost('Transport', 230),
+          cost('Health', 150),
+          cost('Everything else', 700),
+        ],
+        home: { value: 220_000 },
+        investments: [
+          {
+            id: 'work-pension',
+            label: 'Workplace pension',
+            balance: 60_000,
+            contribution: 200,
+            rate,
+            availableFromAge: 65,
+          },
+        ],
+      }),
+  },
+];

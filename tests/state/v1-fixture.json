@@ -1,0 +1,111 @@
+{
+  "version": 1,
+  "state": {
+    "version": 1,
+    "dobISO": "1986-01-01",
+    "incomes": [
+      {
+        "id": "inc-old",
+        "label": "First job",
+        "amount": 1500,
+        "category": "employment",
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 22, "monthIndex": 264 },
+          "end": { "ageYears": 29, "monthIndex": 359 },
+          "everyMonths": 1
+        }
+      },
+      {
+        "id": "inc-a1b2c3",
+        "label": "Salary",
+        "amount": 2500,
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 30, "monthIndex": 360 },
+          "everyMonths": 1
+        }
+      },
+      {
+        "id": "inc-pension",
+        "label": "State pension",
+        "amount": 1300,
+        "category": "government",
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 67, "monthIndex": 804 },
+          "everyMonths": 1
+        }
+      }
+    ],
+    "expenses": [
+      {
+        "id": "exp-1",
+        "label": "Rent",
+        "amount": 900,
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 22, "monthIndex": 264 },
+          "everyMonths": 1
+        }
+      },
+      {
+        "id": "exp-2",
+        "label": "School",
+        "amount": 300,
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 35, "monthIndex": 420 },
+          "end": { "ageYears": 50, "monthIndex": 600 },
+          "everyMonths": 1
+        }
+      }
+    ],
+    "investments": [
+      {
+        "id": "inv-1",
+        "label": "ETF",
+        "principal": 0,
+        "recurringAmount": 200,
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 28, "monthIndex": 336 },
+          "end": { "ageYears": 65, "monthIndex": 780 },
+          "everyMonths": 1
+        },
+        "model": { "type": "fixed", "fixedRate": 0.05 }
+      },
+      {
+        "id": "inv-2",
+        "label": "Inheritance",
+        "principal": 40000,
+        "recurrence": { "kind": "one_time", "at": { "ageYears": 55, "monthIndex": 660 } },
+        "model": { "type": "fixed", "fixedRate": 0.05 }
+      }
+    ],
+    "loans": [
+      {
+        "id": "loan-1",
+        "label": "Car",
+        "principal": 12000,
+        "monthlyPayment": 100,
+        "interestRate": 0,
+        "recurrence": {
+          "kind": "recurring",
+          "start": { "ageYears": 38, "monthIndex": 456 },
+          "end": { "ageYears": 39, "monthIndex": 468 },
+          "everyMonths": 1
+        }
+      }
+    ],
+    "safetySavings": [],
+    "retirement": { "age": 66, "withdrawalRate": 0.04 },
+    "milestones": [],
+    "inflation": {
+      "mode": "single",
+      "baseYear": 2026,
+      "singleRate": 0.025,
+      "display": { "seriesMode": "real" }
+    }
+  }
+}

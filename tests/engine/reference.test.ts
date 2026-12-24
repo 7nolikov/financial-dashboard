@@ -1,0 +1,201 @@
+import { describe, expect, it } from 'vitest';
+import { cautiousPlan, evaluate, projectPlan, summarize, type Plan } from '../../src/engine';
+import { debt, expense, income, investment, plan } from './helpers';
+
+const run = (p: Plan) => {
+  const points = projectPlan(p);
+  return { points, results: summarize(p, points) };
+};
+
+/** R1–R8 from ADR-0003. Expected values were worked out outside the engine. */
+describe('reference examples (ADR-0003)', () => {
+  it('R1: €1,000 at 2% inflation costs 1,000 × 1.02² = €1,040.40 after 24 months', () => {
+    const { points } = run(plan({ inflation: 0.02, expenses: [expense(1000)] }));
+    expect(points[24]!.expenses).toBeCloseTo(1040.4, 2);
+  });
+
+  it('R2: €10,000 at 4% is €10,400 after 12 months', () => {
+    const { points } = run(plan({ investments: [investment(10_000, { rate: 0.04 })] }));
+    expect(points[12]!.accessible).toBeCloseTo(10_400, 2);
+  });
+
+  it('R3: €10,000 at 6% paying €200 ends with a 58th payment of €136.14', () => {
+    const p = plan({ cash: 20_000, debts: [debt(10_000, 0.06, 200)] });
+    const { points, results } = run(p);
+    expect(points[12]!.debt).toBeCloseTo(8149.67, 2);
+    expect(points.filter((x) => x.debtPayments > 0)).toHaveLength(58);
+    expect(points[58]!.debtPayments).toBeCloseTo(136.14, 2);
+    expect(points[58]!.debt).toBe(0);
+    expect(results.debtFree).toEqual({ status: 'age', ageMonths: 40 * 12 + 58 });
+  });
+
+  it('R4: a yearly bonus is averaged: 2,400 + 100 − 2,000 − 200 = €300', () => {
+    const { results } = run(
+      plan({
+        incomes: [income(2400), income(1200, { frequency: 'yearly' })],
+        expenses: [expense(2000)],
+        debts: [debt(100_000, 0, 200)],
+      }),
+    );
+    expect(results.monthlyMargin).toBeCloseTo(300, 2);
+  });
+
+  it('R5: cash pays first, then the open fund; the locked pension is untouched', () => {
+    const { points, results } = run(
+      plan({
+        cash: 3000,
+        expenses: [expense(1000)],
+        investments: [investment(5000), investment(10_000, { availableFromAge: 67 })],
+      }),
+    );
+    expect(points[3]!).toMatchObject({ cash: 0, accessible: 5000 });
+    expect(points[8]!.accessible).toBeCloseTo(0, 6);
+    expect(points[8]!).toMatchObject({ cash: 0, locked: 10_000 });
+    expect(results.shortfalls[0]!.startAgeMonths).toBe(40 * 12 + 8); // ninth month
+    expect(points[200]!.locked).toBe(10_000);
+  });
+
+  it('R6: buying a home with a loan leaves net worth unchanged', () => {
+    const { points } = run(
+      plan({
+        cash: 60_000,
+        debts: [debt(200_000, 0, 1000, { startAge: 40 })],
+        home: { value: 240_000, buyAge: 40 },
+      }),
+    );
+    expect(points[0]!.netWorth).toBe(60_000);
+    expect(points[1]!).toMatchObject({ cash: 20_000, home: 240_000, debt: 200_000 });
+    expect(points[1]!.netWorth).toBe(60_000);
+    expect(points[2]!.debtPayments).toBe(1000); // first payment one month later
+  });
+
+  it('R7: saving is cut to what is there', () => {
+    const { points, results } = run(
+      plan({
+        incomes: [income(1100)],
+        expenses: [expense(1000)],
+        investments: [investment(0, { contribution: 200 })],
+      }),
+    );
+    expect(points[1]!).toMatchObject({ contributions: 100, cash: 0, accessible: 100 });
+    expect(results.reducedSavingMonths).toBeGreaterThan(0);
+  });
+
+  it('R8: €120,000 covers a €500 gap for 240 months, from 67 to 87', () => {
+    const p = plan({
+      birthDate: '1959-01-15',
+      cash: 120_000,
+      incomes: [income(1400, { kind: 'pension', fromAge: 67 })],
+      expenses: [expense(1900)],
+    });
+    const { results } = run(p);
+    expect(results.retirement!.gap).toBeCloseTo(500, 2);
+    expect(results.shortfalls).toHaveLength(1);
+    expect(results.shortfalls[0]).toMatchObject({ startAgeMonths: 87 * 12, lasting: true });
+  });
+});
+
+describe('rules beyond the reference examples', () => {
+  it('employment income stops at retirement; other income does not', () => {
+    const { points } = run(plan({ incomes: [income(2000), income(300, { kind: 'other' })] }));
+    expect(points[27 * 12]!.income).toBe(2300); // last month at 66
+    expect(points[27 * 12 + 1]!.income).toBe(300); // first month at 67
+  });
+
+  it('a gap between retirement and the pension stays visible', () => {
+    const { points, results } = run(
+      plan({
+        retirementAge: 63,
+        cash: 1_000_000,
+        incomes: [income(2000), income(1200, { kind: 'pension', fromAge: 67 })],
+        expenses: [expense(1500)],
+      }),
+    );
+    expect(points[(64 - 40) * 12]!.income).toBe(0);
+    expect(results.retirement).toMatchObject({ startAgeMonths: 67 * 12, gap: 300 });
+  });
+
+  it('a yearly amount is paid exactly once per year it runs', () => {
+    const { points } = run(
+      plan({ incomes: [income(1200, { frequency: 'yearly', fromAge: 41, toAge: 43 })] }),
+    );
+    expect(points.filter((p) => p.income > 0).map((p) => p.t)).toEqual([24, 36]);
+  });
+
+  it('one-off costs hit cash but not the monthly margin or buffer', () => {
+    const { points, results } = run(
+      plan({
+        cash: 10_000,
+        incomes: [income(2000)],
+        expenses: [expense(1000), expense(6000, { frequency: 'once', fromAge: 40 })],
+      }),
+    );
+    expect(points[1]!.cash).toBe(5000);
+    expect(results.monthlyMargin).toBe(1000);
+    expect(results.bufferMonths).toBe(10);
+  });
+
+  it('fixed amounts do not rise with prices', () => {
+    const { points } = run(plan({ inflation: 0.03, expenses: [expense(500, { fixed: true })] }));
+    expect(points[120]!.expenses).toBe(500);
+  });
+
+  it('a home sale repays its loan first and the rest becomes cash', () => {
+    const loan = debt(100_000, 0, 500);
+    const { points } = run(
+      plan({
+        cash: 50_000,
+        incomes: [income(500)],
+        debts: [loan],
+        home: { value: 250_000, sellAge: 41, debtId: loan.id },
+      }),
+    );
+    // 13 payments of 500 before the sale: 93,500 left to repay.
+    expect(points[13]!.debtRepaidFromSale).toBe(93_500);
+    expect(points[13]!).toMatchObject({ debt: 0, home: 0, cash: 50_000 + 250_000 - 93_500 });
+  });
+
+  it('a brief shortfall is not reported as money running out', () => {
+    const { results } = run(
+      plan({
+        cash: 500,
+        incomes: [income(1500, { kind: 'other' })],
+        expenses: [expense(1000), expense(2000, { frequency: 'once', fromAge: 40 })],
+      }),
+    );
+    // 500 + 1500 − 1000 − 2000 = −1000, then −500, then 0.
+    expect(results.shortfalls).toEqual([
+      { startAgeMonths: 480, months: 2, depth: 1000, lasting: false },
+    ]);
+  });
+
+  it('a payment below the interest never reports a payoff', () => {
+    const { results } = run(plan({ cash: 1e6, debts: [debt(10_000, 0.12, 50)] }));
+    expect(results.debtFree).toEqual({ status: 'never' });
+  });
+
+  it('the cautious case has lower returns and higher inflation', () => {
+    const p = cautiousPlan(plan({ inflation: 0.02, investments: [investment(1, { rate: 0.04 })] }));
+    expect(p.inflation).toBeCloseTo(0.03);
+    expect(p.investments[0]!.rate).toBeCloseTo(0.02);
+  });
+
+  it('gives all three verdicts', () => {
+    const base = {
+      birthDate: '1959-01-15',
+      inflation: 0.02,
+      incomes: [income(1500, { kind: 'pension', fromAge: 67 })],
+    };
+    const at = (cash: number, spend: number) =>
+      evaluate(
+        plan({
+          ...base,
+          expenses: [expense(spend)],
+          investments: [investment(cash, { rate: 0.04 })],
+        }),
+      ).verdict;
+    expect(at(0, 1000)).toBe('holds');
+    expect(at(135_000, 2000)).toBe('expected-only');
+    expect(at(50_000, 2000)).toBe('short');
+  });
+});

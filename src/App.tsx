@@ -1,112 +1,271 @@
-import React, { useMemo, useEffect, useState } from 'react';
-import { AreaChart } from './components/Timeline/AreaChart';
-import { AppToolbar } from './components/AppToolbar';
-import { ScenarioBar } from './components/ScenarioBar';
-import { EditPlanDrawer } from './components/EditPlanDrawer';
-import { ShareModal } from './components/Share/ShareModal';
-import { ErrorBoundary } from './components/ErrorBoundary';
-import { WealthProtectionPanel } from './components/WealthProtection/WealthProtectionPanel';
-import { OverviewCard } from './components/OverviewCard';
-import { useStore } from './state/store';
-import { SeriesProvider, useSeries } from './state/SeriesContext';
-import { validateWealthProtection } from './lib/validation/wealth-protection';
-import { loadStateFromURL } from './lib/sharing';
-import { RealityCheck } from './components/RealityCheck';
+import { ChartLine, ClipboardList, Menu as MenuIcon, Users, type LucideIcon } from 'lucide-react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
+import { ENTITY, isListName, isSettingsName } from './components/entities';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { evaluate } from './engine';
+import { BalancesEditor, HomeEditor, ItemEditor, SettingsEditor } from './screens/Editor';
+import { Help, Menu, Share } from './screens/Extras';
+import { PlanScreen } from './screens/PlanScreen';
+import { Result } from './screens/Result';
+import { Scenarios } from './screens/Scenarios';
+import { Start } from './screens/Start';
+import { Welcome } from './screens/Welcome';
+import { currentMonth } from './state/clock';
+import { useStorageStatus, useStore } from './state/store';
+import { planFromHash } from './state/transfer';
+import { Button, Notice, Sheet } from './ui/kit';
+import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
 
-/**
- * AppShell — a viewport-fit dashboard built around the chart.
- *
- * On large screens the layout is a single screen that never scrolls: a slim
- * toolbar, a snapshot rail on the left, and the timeline chart as the hero
- * filling the rest of the height. All data entry lives in the Edit-plan drawer
- * so the chart owns the page. Below `lg` it stacks chart-first, then snapshot.
- */
-function AppShell() {
-  const state = useStore();
-  const series = useSeries();
-  const [editOpen, setEditOpen] = useState(false);
+type Tab = 'result' | 'plan' | 'scenarios';
+const TABS: { id: Tab; path: string; label: string; icon: LucideIcon }[] = [
+  { id: 'result', path: '/', label: 'Result', icon: ChartLine },
+  { id: 'plan', path: '/plan', label: 'My plan', icon: ClipboardList },
+  { id: 'scenarios', path: '/scenarios', label: 'Scenarios', icon: Users },
+];
+const SETTINGS_TITLES = {
+  basics: 'Age and retirement',
+  cash: 'Cash',
+  assumptions: 'Assumptions',
+};
 
-  const wealthValidation = useMemo(() => {
-    const scenarios = series.map((point) => ({
-      monthIndex: point.m,
-      netWorth: point.netWorth,
-      investmentsTotal: point.invest,
-      monthlyIncome: point.income,
-      monthlyExpenses: point.expense,
-      monthlyContributions: point.cashFlow > 0 ? point.cashFlow : 0,
-      wealthWarning: point.wealthWarning,
-      savingsDepleted: point.savingsDepleted,
-      investmentWithdrawal: point.investmentWithdrawal,
-    }));
-    return validateWealthProtection(scenarios, state);
-  }, [series, state]);
+/** Opens a plan link as a preview, so it can never overwrite the user's plan. */
+function usePlanLinks() {
+  useEffect(() => {
+    const open = () => {
+      const plan = planFromHash(window.location.hash, currentMonth());
+      if (plan === undefined) return;
+      navigate('/', { replace: true });
+      if (plan) useStore.getState().setPreview({ title: 'Shared plan', plan });
+      else toast.error('This plan link is damaged or incomplete. Nothing was changed.');
+    };
+    open();
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
+}
 
-  const hasIssues = wealthValidation.warnings.length > 0 || wealthValidation.errors.length > 0;
+type View = { tab?: Tab; title: string; parent: string; body: ReactNode };
+
+function useSheet(parts: string[]): View | null {
+  const plan = useStore((s) => s.plan);
+  const [first, name, id] = parts;
+  if (first === 'menu') return { title: 'Menu', parent: '/', body: <Menu plan={plan} /> };
+  if (first === 'share') return { title: 'Share', parent: '/menu', body: <Share plan={plan} /> };
+  if (first === 'help') return { title: 'How it works', parent: '/menu', body: <Help /> };
+  if (first !== 'plan' || !plan) return null;
+
+  const view = (title: string, body: ReactNode): View => ({
+    tab: 'plan',
+    title,
+    parent: '/plan',
+    body,
+  });
+  if (isListName(name) && id) {
+    const { add, edit } = ENTITY[name];
+    const key = decodeURIComponent(id);
+    return view(
+      key === 'new' ? add : edit,
+      <ItemEditor key={`${name}/${key}`} plan={plan} list={name} id={key} />,
+    );
+  }
+  if (isSettingsName(name)) {
+    return view(SETTINGS_TITLES[name], <SettingsEditor key={name} plan={plan} name={name} />);
+  }
+  if (name === 'home') return view('Home', <HomeEditor plan={plan} />);
+  if (name === 'balances') return view('Update balances', <BalancesEditor plan={plan} />);
+  return null;
+}
+
+function Shell() {
+  usePlanLinks();
+  const path = usePath();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const plan = useStore((s) => s.plan);
+  const preview = useStore((s) => s.preview);
+  const needsBalances = useStore((s) => s.needsBalances);
+  const parts = path.split('/').filter(Boolean);
+  const sheet = useSheet(parts);
+
+  // Menu, share and help open above whichever screen was there before.
+  const lastTab = useRef<Tab>('result');
+  const tab: Tab =
+    parts[0] === 'plan' || parts[0] === 'scenarios' ? parts[0] : sheet ? lastTab.current : 'result';
+  useEffect(() => {
+    lastTab.current = tab;
+  }, [tab]);
+
+  useEffect(() => {
+    if (!sheet) document.querySelector('main')?.scrollTo(0, 0);
+    // Only a change of screen resets scrolling, not opening an editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab]);
+
+  const active = preview?.plan ?? plan;
+  const evaluation = useMemo(() => (active ? evaluate(active) : null), [active]);
+  const waiting = needsBalances && !preview;
+
+  const result = waiting ? (
+    <AskBalances />
+  ) : active && evaluation ? (
+    <Result plan={active} evaluation={evaluation} />
+  ) : (
+    <Welcome />
+  );
+
+  const step = parts[0] === 'start' ? Math.min(5, Math.max(1, Number(parts[1]) || 1)) : null;
+  const tabBody =
+    tab === 'scenarios' ? (
+      <Scenarios />
+    ) : tab === 'plan' && active && !waiting ? (
+      <PlanScreen />
+    ) : null;
+  const tabTitle = TABS.find((t) => t.id === tab)!.label;
+
+  const main =
+    step !== null ? (
+      <Start step={step} />
+    ) : wide || !tabBody ? (
+      result
+    ) : (
+      <div className="mx-auto max-w-2xl space-y-4 p-4">
+        <h1 className="text-2xl font-bold">{tabTitle}</h1>
+        {tabBody}
+      </div>
+    );
 
   return (
-    <div className="flex flex-col bg-background text-foreground min-h-screen lg:h-screen lg:overflow-hidden">
-      <RealityCheck />
-      <AppToolbar onEditPlan={() => setEditOpen(true)} validation={wealthValidation} />
-
-      <main className="flex-1 lg:min-h-0">
-        <div className="h-full flex flex-col lg:grid lg:grid-cols-[340px_minmax(0,1fr)]">
-          {/* Snapshot rail — "am I on track?" at a glance. Mobile shows it
-              below the chart (order-2); desktop pins it left. */}
-          <aside
-            aria-label="Financial snapshot"
-            className="order-2 lg:order-1 lg:border-r border-border lg:overflow-y-auto p-3 sm:p-4 space-y-3"
+    <div className="flex h-dvh flex-col bg-background text-foreground">
+      <header className="safe-top safe-x shrink-0 border-b border-border bg-card">
+        <div className="flex min-h-[52px] items-center gap-2 pl-4 pr-1">
+          <span className="font-semibold">Financial Life Tracker</span>
+          {wide && step === null && <Tabs tab={tab} className="ml-6 flex gap-1" />}
+          <button
+            type="button"
+            onClick={() => navigate('/menu')}
+            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
           >
-            <OverviewCard />
-            {hasIssues && <WealthProtectionPanel validation={wealthValidation} />}
-          </aside>
-
-          {/* Chart hero — the main thing. Fills all remaining height on desktop. */}
-          <section
-            aria-label="Financial projection timeline"
-            className="order-1 lg:order-2 flex flex-col min-h-0 p-3 sm:p-4 gap-3"
-          >
-            <ScenarioBar onStartFresh={() => setEditOpen(true)} />
-            <div
-              id="timeline-capture"
-              className="flex-1 min-h-[55vh] lg:min-h-0 flex flex-col rounded-2xl overflow-hidden bg-card border border-border shadow-sm"
-            >
-              <AreaChart onAddData={() => setEditOpen(true)} />
-            </div>
-          </section>
+            <MenuIcon aria-hidden className="h-5 w-5" />
+            Menu
+          </button>
         </div>
+      </header>
+
+      <main className="safe-x flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <Banners />
+        <div className="lg:min-h-0 lg:flex-1">{main}</div>
       </main>
 
-      <EditPlanDrawer open={editOpen} onOpenChange={setEditOpen} />
-      <ShareModal />
+      {!wide && step === null && (
+        <Tabs
+          tab={tab}
+          className="safe-bottom safe-x flex shrink-0 border-t border-border bg-card"
+        />
+      )}
+
+      {sheet ? (
+        <Sheet key={path} title={sheet.title} onClose={() => goBack(sheet.parent)}>
+          {sheet.body}
+        </Sheet>
+      ) : (
+        wide &&
+        tabBody &&
+        step === null && (
+          <Sheet title={tabTitle} onClose={() => goBack('/')}>
+            {tabBody}
+          </Sheet>
+        )
+      )}
+    </div>
+  );
+}
+
+function Tabs({ tab, className }: { tab: Tab; className: string }) {
+  return (
+    <nav aria-label="Main" className={className}>
+      {TABS.map(({ id, path, label, icon: Icon }) => (
+        <a
+          key={id}
+          href={`#${path}`}
+          aria-current={tab === id ? 'page' : undefined}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+            e.preventDefault();
+            navigate(path);
+          }}
+          className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-sm font-medium lg:min-h-[44px] lg:flex-none lg:flex-row lg:gap-2 lg:rounded-lg lg:px-4 ${tab === id ? 'text-indigo-700 lg:bg-accent' : 'text-muted-foreground'}`}
+        >
+          <Icon aria-hidden className="h-5 w-5" />
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function Banners() {
+  const preview = useStore((s) => s.preview);
+  const plan = useStore((s) => s.plan);
+  const setPreview = useStore((s) => s.setPreview);
+  const { damaged, saveFailed } = useStorageStatus();
+  return (
+    <>
+      {preview && (
+        <div className="flex items-center gap-2 bg-indigo-700 py-1 pl-4 pr-2 text-sm text-white">
+          <span className="min-w-0 flex-1">
+            Viewing: <strong>{preview.title}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => setPreview(null)}
+            className="min-h-[44px] shrink-0 rounded-lg px-3 font-semibold underline"
+          >
+            {plan ? 'Back to my plan' : 'Close'}
+          </button>
+        </div>
+      )}
+      {saveFailed && (
+        <div className="p-4 pb-0">
+          <Notice tone="warning">
+            This browser is not saving your changes. It may be full or in private mode. Save a copy
+            from the menu before you leave.
+          </Notice>
+        </div>
+      )}
+      {damaged && !plan && (
+        <div className="p-4 pb-0">
+          <Notice tone="warning">
+            Your saved plan could not be read. A copy was kept: download it from the menu. You can
+            start a new plan or open a saved file.
+          </Notice>
+        </div>
+      )}
+    </>
+  );
+}
+
+function AskBalances() {
+  const plan = useStore((s) => s.plan)!;
+  return (
+    <div className="mx-auto max-w-lg space-y-4 p-4 pt-6">
+      <h1 className="text-2xl font-bold">Your plan has moved to a new version</h1>
+      <p>
+        The old version guessed what you have today. The new one starts from your real balances, so
+        please enter them once. Your income, spending and debts were kept.
+      </p>
+      <BalancesEditor plan={plan} onDone={() => navigate('/')} />
+      <Button variant="secondary" className="w-full" onClick={() => navigate('/menu')}>
+        Open the menu instead
+      </Button>
     </div>
   );
 }
 
 export default function App() {
-  // Load state from URL hash on first mount (shared links)
-  useEffect(() => {
-    if (!window.location.hash.startsWith('#state=')) return;
-
-    const shared = loadStateFromURL();
-    const hasData = shared && Object.keys(shared).length > 0;
-
-    if (hasData) {
-      const current = useStore.getState();
-      useStore.setState({ ...current, ...shared, chart: current.chart });
-      toast.success('Shared plan loaded');
-    } else {
-      toast.error('This shared link is invalid or incomplete — showing your existing plan.');
-    }
-    history.replaceState(null, '', window.location.pathname + window.location.search);
-  }, []);
-
   return (
     <ErrorBoundary>
-      <SeriesProvider>
-        <AppShell />
-        <Toaster position="top-center" richColors />
-      </SeriesProvider>
+      <Shell />
+      <Toaster position="top-center" richColors closeButton />
     </ErrorBoundary>
   );
 }

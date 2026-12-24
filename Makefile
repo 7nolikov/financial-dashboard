@@ -1,4 +1,4 @@
-.PHONY: dev build test test-watch e2e lint typecheck format generate-og install
+.PHONY: dev build test test-watch e2e lint typecheck format generate-images install
 
 install:
 	pnpm install
@@ -27,5 +27,5 @@ typecheck:
 format:
 	pnpm format
 
-generate-og:
-	pnpm generate-og
+generate-images:
+	pnpm generate-images

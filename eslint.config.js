@@ -11,6 +11,7 @@ export default [
     ignores: [
       'dist',
       'dist-ssr',
+      'blob-report',
       'playwright-report',
       'test-results',
       'coverage',
@@ -51,7 +52,26 @@ export default [
     },
   },
   {
-    files: ['scripts/**/*.{js,mjs,cjs}', 'public/sw.js'],
+    // ADR-0002: the engine is pure. No UI, no store, no browser, no clock.
+    files: ['src/engine/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', { patterns: ['react*', 'zustand*', '../*'] }],
+      'no-restricted-globals': [
+        'error',
+        'Date',
+        'performance',
+        'window',
+        'document',
+        'navigator',
+        'localStorage',
+        'sessionStorage',
+        'fetch',
+      ],
+      '@typescript-eslint/no-explicit-any': 'error',
+    },
+  },
+  {
+    files: ['scripts/**/*.{js,mjs,cjs}', 'src/sw.js'],
     languageOptions: {
       globals: {
         ...globals.node,
