@@ -217,6 +217,23 @@ test('text at 200% stays inside the screen (M11)', async ({ page }) => {
   }
 });
 
+test('the keyboard does not hide the focused field (M6)', async ({ page }) => {
+  test.skip(!isPhone(page), 'on-screen keyboards belong to phones');
+  await startPlan(page);
+  const { width, height } = page.viewportSize()!;
+  for (const screen of ['#/plan/incomes/new', '#/plan/debts/new', '#/plan/home', '#/start/5']) {
+    await page.goto(`./${screen}`);
+    const fields = page.locator('main, [role=dialog]').last().locator('input, select');
+    for (let i = 0; i < (await fields.count()); i++) {
+      await page.setViewportSize({ width, height });
+      await fields.nth(i).focus();
+      // Android browsers shrink the page like this when the keyboard opens.
+      await page.setViewportSize({ width, height: 330 });
+      await expect(fields.nth(i), `${screen} field ${i}`).toBeInViewport({ ratio: 1 });
+    }
+  }
+});
+
 test('targets are at least 44 px high (M4)', async ({ page }) => {
   test.skip(!isPhone(page), 'touch sizes apply to phones');
   await startPlan(page);

@@ -21,6 +21,7 @@ const KEYS = Object.keys(SERIES) as Key[];
 type Range = 'ten' | 'retirement' | 'all';
 type Row = { ageMonths: number } & Record<Key, number>;
 
+/** Room for the axis labels at the normal text size. */
 const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
 
 export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
@@ -35,7 +36,9 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
   const [picked, setPicked] = useState(0);
   const card = useRef<HTMLDivElement>(null);
   const clip = useId();
-  const { ref, width, height } = useSize();
+  const { ref, width, height, textScale } = useSize();
+  const padLeft = PAD.left * textScale;
+  const padBottom = PAD.bottom * textScale;
 
   const { expected, cautious } = evaluation;
   const now = expected.results.ageMonths;
@@ -67,8 +70,8 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
   const row = rows[index]!;
   const visible = KEYS.filter((k) => shown[k]);
 
-  const innerW = Math.max(1, width - PAD.left - PAD.right);
-  const innerH = Math.max(1, height - PAD.top - PAD.bottom);
+  const innerW = Math.max(1, width - padLeft - PAD.right);
+  const innerH = Math.max(1, height - PAD.top - padBottom);
   const last = rows.at(-1)!;
   const x = scaleLinear<number>({ domain: [now, last.ageMonths], range: [0, innerW] });
   const values = rows.flatMap((r) => visible.map((k) => r[k]));
@@ -81,13 +84,13 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
     nice: 4,
   });
   const span = (last.ageMonths - now) / 12;
-  const step = span <= 12 ? 2 : span <= 35 ? 5 : 10;
+  const step = (span <= 12 ? 2 : span <= 35 ? 5 : 10) * (textScale > 1.5 ? 2 : 1);
   const ageTicks: number[] = [];
   for (let a = Math.ceil(now / 12 / step) * step; a * 12 <= last.ageMonths; a += step)
     ageTicks.push(a);
 
   const pick = (e: PointerEvent<SVGSVGElement>) => {
-    const left = e.currentTarget.getBoundingClientRect().left + PAD.left;
+    const left = e.currentTarget.getBoundingClientRect().left + padLeft;
     const month = Math.round(x.invert(e.clientX - left)) - now;
     setPicked(Math.min(rows.length - 1, Math.max(0, month)));
   };
@@ -167,7 +170,11 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                 <rect x={0} y={y(0)} width={innerW} height={Math.max(0, innerH - y(0))} />
               </clipPath>
             </defs>
-            <g transform={`translate(${PAD.left},${PAD.top})`} fontSize={12} fill="#475569">
+            <g
+              transform={`translate(${padLeft},${PAD.top})`}
+              fontSize={12 * textScale}
+              fill="#475569"
+            >
               {y.ticks(4).map((v) => (
                 <g key={v}>
                   <line x2={innerW} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#64748b' : '#e2e8f0'} />
@@ -177,7 +184,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                 </g>
               ))}
               {ageTicks.map((a) => (
-                <text key={a} x={x(a * 12)} y={innerH + 20} textAnchor="middle">
+                <text key={a} x={x(a * 12)} y={innerH + 20 * textScale} textAnchor="middle">
                   {a}
                 </text>
               ))}
@@ -226,7 +233,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
         </div>
       </div>
 
-      <label className="mt-1 flex items-center gap-3 text-sm">
+      <label className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
         <span className="shrink-0">Look at age</span>
         <input
           type="range"
@@ -235,7 +242,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
           value={index}
           onChange={(e) => setPicked(Number(e.target.value))}
           aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${money(row.spendable)}`}
-          className="h-11 w-full accent-indigo-600"
+          className="h-11 min-w-[7rem] flex-1 accent-indigo-600"
         />
       </label>
 
@@ -374,10 +381,15 @@ function Choice<T extends string>({
 
 function useSize() {
   const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 320, height: 240 });
+  const [size, setSize] = useState({ width: 320, height: 240, textScale: 1 });
   useEffect(() => {
     const el = ref.current!;
-    const measure = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    const measure = () => {
+      // Axis labels follow the reader's text size, up to 200%.
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const textScale = Math.min(2, Math.max(1, rem / 16));
+      setSize({ width: el.clientWidth, height: el.clientHeight, textScale });
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     measure();

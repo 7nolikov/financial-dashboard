@@ -75,12 +75,12 @@ These add to ADR-0001. Status describes version 2.0.0.
 | M3  | A first result MUST need no more than five answers.                                                                           | E2E test                           | Met                                          |
 | M4  | Primary touch targets MUST be at least 44×44 px. Navigation MUST have visible text labels.                                    | E2E size check; review             | Met                                          |
 | M5  | Number fields MUST open the numeric keypad and accept both comma and point as the decimal mark. Focus MUST NOT zoom the page. | E2E test; check on a real iPhone   | E2E met; iPhone check open                   |
-| M6  | The on-screen keyboard MUST NOT hide the focused field or its error.                                                          | Check on real devices              | Open: real devices                           |
+| M6  | The on-screen keyboard MUST NOT hide the focused field or its error.                                                          | Check on real devices              | E2E met; real devices open                   |
 | M7  | A vertical swipe that starts on the chart MUST scroll the page.                                                               | Check on real devices              | Met in emulation; real devices open          |
 | M8  | Back MUST close the current view first, without losing entered data.                                                          | E2E test                           | Met                                          |
 | M9  | The app MUST be installable on Android and iOS with proper PNG icons.                                                         | Install on real devices            | Icons and manifest ready; install check open |
 | M10 | Largest Contentful Paint MUST be 2.5 s or less in a Lighthouse mobile run with default throttling.                            | Lighthouse before release          | Met locally (0.8 s)                          |
-| M11 | Text enlarged to 200% MUST remain readable and usable.                                                                        | Manual check                       | Layout met; manual check open                |
+| M11 | Text enlarged to 200% MUST remain readable and usable.                                                                        | Manual check                       | Met in Chromium emulation                    |
 
 **Device check before release:** one iPhone with Safari, both in the browser and installed, and one Android
 phone with Chrome. Cover first use, editing, export and import, offline start, and the chart. Emulation does

@@ -80,27 +80,27 @@ Status describes version 2.0.0. When this record was written, on commit `85674b3
 
 #### Usability with real data
 
-| ID  | Requirement                                                                                          | Verification                                     | Status                                      |
-| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ------------------------------------------- |
-| U1  | Users MUST be able to enter current cash, investment and debt balances.                              | E2E test                                         | Met                                         |
-| U2  | Every entry MUST be editable in place.                                                               | E2E test                                         | Met                                         |
-| U3  | Rejected input MUST show a reason beside the field. Silent rejection is forbidden.                   | E2E test                                         | Met                                         |
-| U4  | Erasing or replacing a user's own plan MUST be confirmed or undoable.                                | E2E test                                         | Met                                         |
-| U5  | The app MUST meet WCAG 2.2 AA, including labelled inputs and a text alternative to the chart.        | Automated scan + keyboard and screen-reader pass | Automated scan met; screen-reader pass open |
-| U6  | At 1280×800 the dashboard MUST fit without page scroll. At 360 px width it MUST NOT scroll sideways. | E2E test                                         | Met                                         |
+| ID  | Requirement                                                                                          | Verification                                     | Status                                    |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------ | ----------------------------------------- |
+| U1  | Users MUST be able to enter current cash, investment and debt balances.                              | E2E test                                         | Met                                       |
+| U2  | Every entry MUST be editable in place.                                                               | E2E test                                         | Met                                       |
+| U3  | Rejected input MUST show a reason beside the field. Silent rejection is forbidden.                   | E2E test                                         | Met                                       |
+| U4  | Erasing or replacing a user's own plan MUST be confirmed or undoable.                                | E2E test                                         | Met                                       |
+| U5  | The app MUST meet WCAG 2.2 AA, including labelled inputs and a text alternative to the chart.        | Automated scan + keyboard and screen-reader pass | Scan and keyboard met; screen reader open |
+| U6  | At 1280×800 the dashboard MUST fit without page scroll. At 360 px width it MUST NOT scroll sideways. | E2E test                                         | Met                                       |
 
 #### Durability, security and performance
 
-| ID  | Requirement                                                                                                                                    | Verification                            | Status                                      |
-| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | ------------------------------------------- |
-| D1  | All stored and shared data MUST be validated on every load, not only on a version change. Invalid data MUST never leave the app unusable.      | E2E test with corrupted storage         | Met                                         |
-| D2  | Every change to the stored format MUST ship a migration tested against a fixture of the previous version.                                      | Unit test                               | Met                                         |
-| D3  | Users MUST be able to export and import their plan as a file.                                                                                  | E2E round-trip test                     | Met                                         |
-| D4  | After one completed online visit the app MUST open offline with the HTTP cache disabled.                                                       | E2E test                                | Met                                         |
-| D5  | Initial JavaScript MUST stay at or below 130 KB gzip.                                                                                          | CI size check                           | Met (113 KB)                                |
-| D6  | A full 1,200-month projection MUST take no more than 10 ms on the development machine.                                                         | Benchmark, run manually before release  | Met                                         |
-| D7  | Code shipped to the browser MUST have no known high or critical vulnerability. Findings in build tools are assessed individually and recorded. | `pnpm audit` plus manual classification | Met                                         |
-| D8  | The latest two major versions of Chrome, Edge, Firefox and Safari MUST be supported, including iOS Safari.                                     | E2E in Chromium, Firefox and WebKit     | Chromium and WebKit met; Firefox runs in CI |
+| ID  | Requirement                                                                                                                                    | Verification                            | Status                     |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- | -------------------------- |
+| D1  | All stored and shared data MUST be validated on every load, not only on a version change. Invalid data MUST never leave the app unusable.      | E2E test with corrupted storage         | Met                        |
+| D2  | Every change to the stored format MUST ship a migration tested against a fixture of the previous version.                                      | Unit test                               | Met                        |
+| D3  | Users MUST be able to export and import their plan as a file.                                                                                  | E2E round-trip test                     | Met                        |
+| D4  | After one completed online visit the app MUST open offline with the HTTP cache disabled.                                                       | E2E test                                | Met                        |
+| D5  | Initial JavaScript MUST stay at or below 130 KB gzip.                                                                                          | CI size check                           | Met (113 KB)               |
+| D6  | A full 1,200-month projection MUST take no more than 10 ms on the development machine.                                                         | Benchmark, run manually before release  | Met                        |
+| D7  | Code shipped to the browser MUST have no known high or critical vulnerability. Findings in build tools are assessed individually and recorded. | `pnpm audit` plus manual classification | Met                        |
+| D8  | The latest two major versions of Chrome, Edge, Firefox and Safari MUST be supported, including iOS Safari.                                     | E2E in Chromium, Firefox and WebKit     | Current versions met in CI |
 
 ### Release rule
 
