@@ -115,6 +115,59 @@ test('entries can be added, edited in place, deleted and restored (U2, U4)', asy
   await expect.poll(async () => (await savedPlan(page)).investments).toHaveLength(1);
 });
 
+test('two open tabs never overwrite each other', async ({ page, context }) => {
+  await startPlan(page);
+  const other = await context.newPage();
+  await other.goto('./');
+  await expect(other.getByTestId('money-lasts')).toBeVisible();
+  const add = async (tab: Page, name: string) => {
+    await tab.bringToFront();
+    await tab.goto('./#/plan/expenses/new');
+    await tab.getByLabel('Name').fill(name);
+    await tab.getByRole('textbox', { name: /^Amount/ }).fill('10');
+    await tab.getByRole('button', { name: 'Save' }).click();
+    await expect(tab.getByRole('link', { name: new RegExp(name) })).toBeVisible();
+  };
+  await add(page, 'First tab');
+  await expect(other.getByText('First tab')).toHaveCount(0); // still on the result screen
+  await add(other, 'Second tab');
+  await page.bringToFront(); // its plan is still open from before
+  await expect(page.getByRole('link', { name: /Second tab/ })).toBeVisible();
+  const labels = (await savedPlan(page)).expenses.map((e: { label: string }) => e.label);
+  expect(labels).toEqual(['Living costs', 'First tab', 'Second tab']);
+});
+
+test('a home bought at the current age is paid for', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-10T12:00:00'));
+  await startPlan(page); // 40 years and 5 months old
+  await page.goto('./#/plan/home');
+  await page.getByLabel('Value').first().fill('300000');
+  await page.getByLabel('Buy at age').fill('40');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto('./#/');
+  await expect(page.getByTestId('money-lasts')).toHaveText('age 40');
+});
+
+test('updating balances later asks what has happened and does not count it twice', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date('2026-10-10T12:00:00'));
+  await startPlan(page);
+  await page.goto('./#/plan/expenses/new');
+  await page.getByLabel('Name').fill('Car');
+  await page.getByRole('textbox', { name: /^Amount/ }).fill('4000');
+  await page.getByLabel('How often').selectOption('once');
+  await page.getByLabel('Happens at age').fill('40');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.clock.setFixedTime(new Date('2027-01-10T12:00:00'));
+  await page.reload();
+  await page.goto('./#/plan/balances');
+  await expect(page.getByLabel(/Already happened: Car/)).toBeChecked();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(async () => (await savedPlan(page)).expenses).toHaveLength(1);
+  expect((await savedPlan(page)).asOf).toBe('2027-01');
+});
+
 test('refused input says why beside the field (U3)', async ({ page }) => {
   await startPlan(page);
   await page.goto('./#/plan/debts/new');
@@ -336,7 +389,6 @@ test('both price modes give the same ages; only amounts differ (C1)', async ({ p
   await expect(gap).toHaveText('€900 a month');
 
   await mode('With inflation').click();
-  await expect(page.getByText('Amounts are the euros of those future years.')).toBeVisible();
   await expect(page.getByTestId('money-lasts')).toHaveText(age);
   await expect(gap).not.toHaveText('€900 a month');
   await page.reload();

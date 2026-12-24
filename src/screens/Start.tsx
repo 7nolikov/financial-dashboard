@@ -68,17 +68,21 @@ export function Start({ step }: { step: number }) {
   const draft = { ...PREFILLED, ...saved };
 
   return (
-    <div className="mx-auto max-w-lg space-y-5 p-4 pt-6">
-      <p className="text-sm font-medium text-muted-foreground">
-        Question {step} of {STEPS.length}
-      </p>
-      <progress
-        aria-label="Progress"
-        max={STEPS.length}
-        value={step}
-        className="h-1.5 w-full accent-indigo-600"
-      />
-      <h1 className="text-2xl font-bold leading-tight">{current.title}</h1>
+    <div className="mx-auto max-w-lg space-y-5 p-4 pt-6 lg:pt-16">
+      <div>
+        <p className="text-sm font-semibold text-muted-foreground">
+          Question {step} of {STEPS.length}
+        </p>
+        <div aria-hidden className="mt-2 flex gap-1.5">
+          {STEPS.map((s, i) => (
+            <span
+              key={s.title}
+              className={`h-1.5 flex-1 rounded-full ${i < step ? 'bg-primary' : 'bg-border'}`}
+            />
+          ))}
+        </div>
+      </div>
+      <h1 className="text-[1.9rem] font-bold leading-tight tracking-tight">{current.title}</h1>
       <p className="text-muted-foreground">{current.help}</p>
       {step === 1 && (
         <p className="text-sm text-muted-foreground">

@@ -1,6 +1,6 @@
 import { Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { Plan } from '../engine';
+import { monthsBetween, type Plan } from '../engine';
 import { ENTITY, describe } from '../components/entities';
 import { withUndo } from '../components/actions';
 import { useShown } from '../state/shown';
@@ -41,19 +41,48 @@ export function PlanScreen() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  total,
+  children,
+}: {
+  title: string;
+  total?: string;
+  children: ReactNode;
+}) {
   return (
     <section>
-      <h2 className="mb-1 px-1 text-base font-semibold">{title}</h2>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 px-1">
+        <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+        {total && <p className="text-sm tabular-nums text-muted-foreground">{total}</p>}
+      </div>
       <Card className="divide-y divide-border overflow-hidden !p-0">{children}</Card>
     </section>
   );
 }
 
+/** What a section adds up to now, so nobody has to add it up in their head. */
+function total(plan: Plan, list: ListName): string | undefined {
+  if (plan[list].length < 2) return undefined;
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  if (list === 'investments') return `${money(sum(plan.investments.map((i) => i.balance)))} today`;
+  if (list === 'debts') {
+    const owed = plan.debts.filter((d) => d.startAge === undefined).map((d) => d.balance);
+    return `${money(sum(owed))} owed`;
+  }
+  const now = monthsBetween(plan.birthDate, plan.asOf);
+  const monthly = plan[list]
+    .filter((f) => f.frequency === 'monthly')
+    .filter((f) => (f.fromAge ?? 0) * 12 <= now && (f.toAge ?? Infinity) * 12 > now)
+    .filter((f) => !('kind' in f && f.kind === 'employment' && now >= plan.retirementAge * 12))
+    .map((f) => f.amount);
+  return `${money(sum(monthly))} a month now`;
+}
+
 function PlanSections({ plan, readOnly = false }: { plan: Plan; readOnly?: boolean }) {
   const link = (to: string) => (readOnly ? undefined : to);
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <Section title="You">
         <RowLink
           to={link('/plan/basics')}
@@ -76,7 +105,7 @@ function PlanSections({ plan, readOnly = false }: { plan: Plan; readOnly?: boole
         )}
       </Section>
       {LISTS.map((list) => (
-        <Section key={list} title={ENTITY[list].title}>
+        <Section key={list} title={ENTITY[list].title} total={total(plan, list)}>
           {plan[list].length === 0 && (
             <p className="px-4 py-3 text-sm text-muted-foreground">{ENTITY[list].empty}</p>
           )}
@@ -92,7 +121,7 @@ function PlanSections({ plan, readOnly = false }: { plan: Plan; readOnly?: boole
             <button
               type="button"
               onClick={() => navigate(`/plan/${list}/new`)}
-              className="flex min-h-[48px] w-full items-center gap-2 px-4 font-semibold text-indigo-700 hover:bg-muted"
+              className="flex min-h-[48px] w-full items-center gap-2 px-4 font-semibold text-primary hover:bg-muted"
             >
               <Plus aria-hidden className="h-5 w-5" />
               {ENTITY[list].add}

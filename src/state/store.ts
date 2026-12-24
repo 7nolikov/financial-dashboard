@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware';
 import type { Debt, Expense, Home, Income, Investment, Plan } from '../engine';
+import { moveToMonth, type NewBalances } from './balances';
 import { currentMonth } from './clock';
 import { migrateV1 } from './migrate-v1';
 import { isRecord, readPlan } from './validate';
@@ -210,8 +211,23 @@ export const useStore = create<Store>()(
 );
 
 /** Saves today's balances and moves the plan's starting month to now. */
-export function saveBalances(change: Partial<Plan>) {
+export function saveBalances(balances: NewBalances) {
   const { plan } = useStore.getState();
   if (plan)
-    useStore.setState({ plan: { ...plan, ...change, asOf: currentMonth() }, needsBalances: false });
+    useStore.setState({ plan: moveToMonth(plan, currentMonth(), balances), needsBalances: false });
 }
+
+/**
+ * Takes over what another tab saved, so that two open tabs never overwrite each
+ * other. Skipped while this tab cannot save: its changes exist only in memory.
+ */
+function syncTabs() {
+  if (!useStorageStatus.getState().saveFailed) void useStore.persist.rehydrate();
+}
+window.addEventListener('storage', (e) => {
+  if (e.key === STORAGE_KEY && e.newValue !== null) syncTabs();
+});
+// Phones freeze background tabs, which then miss the event above.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') syncTabs();
+});

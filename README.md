@@ -47,4 +47,5 @@ Decisions are recorded in [`docs/adr/`](docs/adr/README.md). See also the [data]
 
 ## License
 
-MIT. Planning tool, not financial advice.
+MIT. Planning tool, not financial advice. The Figtree font is under the SIL Open Font License
+([text](public/licenses.txt)).

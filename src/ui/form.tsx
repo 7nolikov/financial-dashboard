@@ -3,7 +3,7 @@ import { isVisible, readDraft, type Draft, type Errors, type Field, type Values 
 import { Button } from './kit';
 
 const inputClass = (error?: string) =>
-  `block min-h-[48px] w-full rounded-lg border bg-card px-3 text-base ${error ? 'border-red-600' : 'border-slate-400'}`;
+  `block min-h-[52px] w-full rounded-xl border bg-card px-4 text-base ${error ? 'border-short' : 'border-[#83958e]'}`;
 
 function FieldRow({
   field,
@@ -33,7 +33,7 @@ function FieldRow({
         </p>
       )}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-sm font-medium text-red-700">
+        <p id={`${id}-error`} className="mt-1 text-sm font-medium text-short">
           {error}
         </p>
       )}
@@ -49,7 +49,7 @@ function FieldRow({
             type="checkbox"
             checked={value === true}
             onChange={(e) => onChange(e.target.checked)}
-            className="h-5 w-5 shrink-0 accent-indigo-600"
+            className="h-5 w-5 shrink-0 accent-primary"
           />
           <span>{field.label}</span>
         </label>
@@ -64,7 +64,7 @@ function FieldRow({
   ];
   return (
     <div>
-      <label htmlFor={id} className="mb-1 block font-medium">
+      <label htmlFor={id} className="mb-1.5 block font-semibold">
         {field.label}
         {unit && ` (${unit})`}
         {field.optional && <span className="font-normal text-muted-foreground"> – optional</span>}
@@ -165,7 +165,7 @@ export function Form({
   return (
     <form ref={form} onSubmit={submit} noValidate className="space-y-5">
       {showRestored && (
-        <p role="status" className="rounded-lg bg-indigo-50 p-3 text-sm">
+        <p role="status" className="rounded-xl bg-accent p-3 text-sm">
           Your unsaved changes are back.{' '}
           <button
             type="button"

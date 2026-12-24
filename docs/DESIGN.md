@@ -10,6 +10,17 @@ The binding decisions are in [ADR-0004](adr/0004-mobile-first-web-app.md). This 
 3. Plain words. No "nominal", "FIRE", "drawdown" or grades.
 4. Colour never carries meaning alone.
 
+## Look
+
+- One deep green (`--primary`) on quiet green-grey surfaces. Colours are tokens in `src/index.css`; do not use
+  Tailwind's palette directly.
+- Figtree, served with the app (no request to a font service), with system fonts for other alphabets.
+- White cards with a soft shadow. A badge with an icon and a word gives the verdict: covered, tight or falls
+  short.
+- The life bar under the main answer shows working, not working and money short from today to the planning
+  age. It is decoration for screen readers, because the text says the same.
+- Far-off amounts are rounded to 2 or 3 digits. Amounts someone entered are shown exactly.
+
 ## Structure
 
 | Folder            | Contents                                          |
@@ -25,14 +36,14 @@ engine type and in `src/state/validate.ts`.
 
 ## Chart
 
-| Series          | Colour    | Line   |
-| --------------- | --------- | ------ |
-| Spendable money | `#2a78d6` | solid  |
-| Cautious case   | `#2a78d6` | dashed |
-| Net worth       | `#4a3aa7` | solid  |
-| Debts           | `#c98500` | solid  |
+| Series          | Colour    | Line             |
+| --------------- | --------- | ---------------- |
+| Spendable money | `#0e8a6d` | solid, soft fill |
+| Cautious case   | `#0e8a6d` | dashed           |
+| Net worth       | `#4a3aa7` | solid            |
+| Debts           | `#c98500` | solid            |
 
-The three hues pass a check for colour-blind separation (lowest difference 13.0) and 3:1 contrast on white.
+The three hues pass a check for colour-blind separation (lowest difference 16.4) and 3:1 contrast on white.
 Re-check them before changing any. Red is reserved for a shortfall. Values are available by touch, by slider
 and as a table.
 

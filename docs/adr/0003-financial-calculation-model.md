@@ -143,6 +143,11 @@ amounts are round illustrations and are labelled as such in the app; see `DATA_D
 ### Details fixed during implementation
 
 - One-off items are left out of the margin, buffer and retirement gap, but not out of the projection.
+- Something planned "at age N" by someone who is already N happens in the first month, not in the past.
+  When balances are updated later, the app asks which planned events have happened, removes those, and
+  asks for the real balance of a loan taken in the meantime. _(Added 2026-12-24.)_
+- Pay, pensions and spending rise with prices unless marked as fixed. The app says so beside the result,
+  because real pensions can rise more slowly.
 - A yearly amount falls in the last month of each year it runs.
 - Contributions stop at retirement unless the user sets another age.
 - A future loan or home is entered in today's euros and rises with prices (or the home's own growth rate)

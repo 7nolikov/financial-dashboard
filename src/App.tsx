@@ -130,21 +130,31 @@ function Shell() {
       result
     ) : (
       <div className="mx-auto max-w-2xl space-y-4 p-4">
-        <h1 className="text-2xl font-bold">{tabTitle}</h1>
+        <h1 className="px-1 text-[1.7rem] font-bold tracking-tight">{tabTitle}</h1>
         {tabBody}
       </div>
     );
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="safe-top safe-x shrink-0 border-b border-border bg-card">
-        <div className="flex min-h-[52px] flex-wrap items-center gap-x-2 pl-4 pr-1">
-          <span className="font-semibold">Financial Life Tracker</span>
+      <header className="safe-top safe-x shrink-0 bg-card shadow-card">
+        <div className="flex min-h-[56px] flex-wrap items-center gap-x-2 pl-4 pr-1">
+          <a
+            href="#/"
+            onClick={(e) => {
+              e.preventDefault();
+              navigate('/');
+            }}
+            className="inline-flex min-h-[44px] items-center gap-2.5 font-bold tracking-tight"
+          >
+            <img src={`${import.meta.env.BASE_URL}icon.svg`} alt="" className="h-7 w-7" />
+            Financial Life Tracker
+          </a>
           {wide && step === null && <Tabs tab={tab} className="ml-6 flex gap-1" />}
           <button
             type="button"
             onClick={() => navigate('/menu')}
-            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-muted"
+            className="ml-auto inline-flex min-h-[44px] items-center gap-2 rounded-xl px-3 text-sm font-semibold hover:bg-muted"
           >
             <MenuIcon aria-hidden className="h-5 w-5" />
             Menu
@@ -188,7 +198,7 @@ function StartBar() {
   const begun = Object.keys(draft).length > 0;
   return (
     <div className="safe-x shrink-0 border-t border-border bg-card">
-      <div className="flex flex-wrap items-center justify-center gap-x-4 px-4 py-2">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 px-4 py-2.5">
         <p className="hidden text-sm text-muted-foreground sm:block">
           Five questions. No account. Saved only in this browser.
         </p>
@@ -216,9 +226,13 @@ function Tabs({ tab, className }: { tab: Tab; className: string }) {
             e.preventDefault();
             navigate(path);
           }}
-          className={`flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-sm font-medium lg:min-h-[44px] lg:flex-none lg:flex-row lg:gap-2 lg:rounded-lg lg:px-4 ${tab === id ? 'text-indigo-700 lg:bg-accent' : 'text-muted-foreground'}`}
+          className={`flex min-h-[60px] flex-1 flex-col items-center justify-center gap-0.5 text-sm font-medium transition-colors lg:font-semibold lg:min-h-[44px] lg:flex-none lg:flex-row lg:gap-2 lg:rounded-xl lg:px-4 ${tab === id ? 'text-primary lg:bg-accent' : 'text-muted-foreground lg:hover:bg-muted'}`}
         >
-          <Icon aria-hidden className="h-5 w-5" />
+          <span
+            className={`grid h-7 w-14 place-items-center rounded-full transition-colors lg:h-auto lg:w-auto lg:bg-transparent ${tab === id ? 'bg-accent' : ''}`}
+          >
+            <Icon aria-hidden className="h-5 w-5" />
+          </span>
           {label}
         </a>
       ))}
@@ -234,7 +248,7 @@ function Banners() {
   return (
     <>
       {preview && (plan || !preview.summary) && (
-        <div className="flex items-center gap-2 bg-indigo-700 py-1 pl-4 pr-2 text-sm text-white">
+        <div className="flex items-center gap-2 bg-primary py-1 pl-4 pr-2 text-sm text-white">
           <span className="min-w-0 flex-1">
             Viewing: <strong>{preview.title}</strong>
           </span>

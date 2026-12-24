@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { duration, parseNumber, shortMoney } from '../../src/ui/format';
+import { duration, parseNumber, roughMoney, shortMoney } from '../../src/ui/format';
+
+describe('roughMoney', () => {
+  it.each([
+    [518_489, 2, '€520,000'],
+    [1_523_113, 2, '€1,500,000'],
+    [-47_472, 2, '-€47,000'],
+    [1896.4, 3, '€1,900'],
+    [874, 3, '€870'],
+    [0, 2, '€0'],
+  ])('shows %d with %d digits as %s', (n, digits, text) =>
+    expect(roughMoney(n, digits)).toBe(text),
+  );
+});
 
 describe('parseNumber', () => {
   it.each([

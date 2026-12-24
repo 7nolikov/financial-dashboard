@@ -6,6 +6,13 @@ const euros = new Intl.NumberFormat('en-IE', {
 
 export const money = (n: number) => euros.format(Math.round(n) || 0);
 
+/** Far-off amounts are estimates; exact euros would promise a precision nobody has. */
+export function roughMoney(n: number, digits = 2): string {
+  const size = Math.abs(n) < 1 ? 0 : Math.floor(Math.log10(Math.abs(n)));
+  const step = Math.max(10, 10 ** (size + 1 - digits));
+  return money(Math.round(n / step) * step);
+}
+
 export function shortMoney(n: number): string {
   const sign = n < 0 ? '−' : '';
   const abs = Math.abs(n);

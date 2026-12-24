@@ -1,18 +1,27 @@
 import { curveLinear } from '@visx/curve';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { ChevronDown, ImageDown } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+  type ReactNode,
+} from 'react';
 import { toast } from 'sonner';
 import type { Evaluation, MonthPoint, Plan } from '../engine';
-import { money, shortMoney, years } from '../ui/format';
+import { money, roughMoney, shortMoney, years } from '../ui/format';
 import { useStore } from '../state/store';
 import { Button, Card, Choice, EuroChoice } from '../ui/kit';
 import { lifeEvents } from './events';
 
 /** Validated for colour-blind separation and contrast on white; see docs/DESIGN.md. */
 const SERIES = {
-  spendable: { label: 'Spendable money', color: '#2a78d6', dash: undefined },
-  cautious: { label: 'Cautious case', color: '#2a78d6', dash: '5 4' },
+  spendable: { label: 'Spendable money', color: '#0e8a6d', dash: undefined },
+  cautious: { label: 'Cautious case', color: '#0e8a6d', dash: '5 4' },
   netWorth: { label: 'Net worth', color: '#4a3aa7', dash: undefined },
   debt: { label: 'Debts', color: '#c98500', dash: undefined },
 } as const;
@@ -23,7 +32,7 @@ type Range = 'ten' | 'retirement' | 'all';
 type Row = { ageMonths: number } & Record<Key, number>;
 
 /** Room for the axis labels at the normal text size. */
-const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
+const PAD = { left: 52, right: 14, top: 26, bottom: 28 };
 
 export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
   const [range, setRange] = useState<Range>('all');
@@ -40,6 +49,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
   const { ref, width, height, textScale } = useSize();
   const padLeft = PAD.left * textScale;
   const padBottom = PAD.bottom * textScale;
+  const padTop = PAD.top * textScale;
 
   const { expected, cautious } = evaluation;
   const now = expected.results.ageMonths;
@@ -72,7 +82,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
   const visible = KEYS.filter((k) => shown[k]);
 
   const innerW = Math.max(1, width - padLeft - PAD.right);
-  const innerH = Math.max(1, height - PAD.top - padBottom);
+  const innerH = Math.max(1, height - padTop - padBottom);
   const last = rows.at(-1)!;
   const x = scaleLinear<number>({ domain: [now, last.ageMonths], range: [0, innerW] });
   const values = rows.flatMap((r) => visible.map((k) => r[k]));
@@ -108,27 +118,27 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
     }
   };
 
-  const marker = (ageMonths: number, color: string) =>
-    ageMonths > now &&
-    ageMonths <= last.ageMonths && (
-      <line
-        x1={x(ageMonths)}
-        x2={x(ageMonths)}
-        y1={0}
-        y2={innerH}
-        stroke={color}
-        strokeWidth={1.5}
-      />
-    );
   const firstGap = expected.results.shortfalls[0];
   const events = lifeEvents(plan, expected);
 
+  // Marker names sit above the plot, so they never cover a line.
+  const inView = (month: number) => month > now && month <= last.ageMonths;
+  const gapX = firstGap && inView(firstGap.startAgeMonths) ? x(firstGap.startAgeMonths) : null;
+  const retireX = inView(retirement) ? x(retirement) : null;
+  const labelWidth = 74 * textScale;
+  const crowded = gapX !== null && retireX !== null && Math.abs(gapX - retireX) < labelWidth;
+  const anchor = (at: number, side?: 'start' | 'end') => {
+    if (at < labelWidth / 2) return 'start';
+    if (at > innerW - labelWidth / 2) return 'end';
+    return side ?? 'middle';
+  };
+
   return (
-    <Card className="lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
+    <Card className="lg:!p-5 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
       <div ref={card} className="bg-card lg:flex lg:min-h-[340px] lg:flex-1 lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-lg font-semibold">Your money over time</h2>
+            <h2 className="text-xl font-bold tracking-tight">Your money over time</h2>
             <p className="text-sm text-muted-foreground">
               {todaysEuros ? "At today's prices" : 'With inflation'}
             </p>
@@ -156,12 +166,14 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
             <p key={k} className="flex flex-wrap items-baseline gap-x-1.5">
               <Swatch k={k} />
               <span className="text-muted-foreground">{SERIES[k].label}</span>
-              <strong className="font-semibold tabular-nums">{money(row[k])}</strong>
+              <strong className="font-semibold tabular-nums">
+                {index === 0 ? money(row[k]) : roughMoney(row[k], 3)}
+              </strong>
             </p>
           ))}
         </div>
 
-        <div ref={ref} className="mt-2 h-[240px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+        <div ref={ref} className="mt-2 h-[260px] lg:h-auto lg:min-h-[200px] lg:flex-1">
           <svg
             width={width}
             height={height}
@@ -175,15 +187,22 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
               <clipPath id={clip}>
                 <rect x={0} y={y(0)} width={innerW} height={Math.max(0, innerH - y(0))} />
               </clipPath>
+              <clipPath id={`${clip}-up`}>
+                <rect x={0} y={0} width={innerW} height={Math.max(0, y(0))} />
+              </clipPath>
+              <linearGradient id={`${clip}-fill`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={SERIES.spendable.color} stopOpacity={0.26} />
+                <stop offset="100%" stopColor={SERIES.spendable.color} stopOpacity={0.03} />
+              </linearGradient>
             </defs>
             <g
-              transform={`translate(${padLeft},${PAD.top})`}
+              transform={`translate(${padLeft},${padTop})`}
               fontSize={12 * textScale}
-              fill="#475569"
+              fill="#495d56"
             >
               {y.ticks(4).map((v) => (
                 <g key={v}>
-                  <line x2={innerW} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#64748b' : '#e2e8f0'} />
+                  <line x2={innerW} y1={y(v)} y2={y(v)} stroke={v === 0 ? '#83958e' : '#e6ece9'} />
                   <text x={-8} y={y(v)} dy="0.32em" textAnchor="end">
                     {shortMoney(v)}
                   </text>
@@ -194,21 +213,55 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                   {a}
                 </text>
               ))}
-              {marker(retirement, '#94a3b8')}
-              {firstGap && marker(firstGap.startAgeMonths, '#dc2626')}
+              {retireX !== null && (
+                <Marker x={retireX} height={innerH} color="#7b8d86" text="#495d56">
+                  <text
+                    x={retireX}
+                    y={-9 * textScale}
+                    textAnchor={anchor(retireX, crowded && gapX! >= retireX ? 'end' : undefined)}
+                  >
+                    Stop work
+                  </text>
+                </Marker>
+              )}
+              {gapX !== null && (
+                <Marker x={gapX} height={innerH} color="#c5283d" text="#b22438">
+                  <text
+                    x={crowded && gapX >= retireX! ? gapX + 4 : gapX}
+                    y={-9 * textScale}
+                    fontWeight={700}
+                    textAnchor={anchor(gapX, crowded ? 'start' : undefined)}
+                  >
+                    Short
+                  </text>
+                </Marker>
+              )}
               {shown.spendable && (
-                <g clipPath={`url(#${clip})`}>
-                  <AreaClosed<Row>
-                    data={rows}
-                    x={(r) => x(r.ageMonths)}
-                    y={(r) => y(r.spendable)}
-                    y0={y(0)}
-                    yScale={y}
-                    curve={curveLinear}
-                    fill="#dc2626"
-                    opacity={0.2}
-                  />
-                </g>
+                <>
+                  <g clipPath={`url(#${clip}-up)`}>
+                    <AreaClosed<Row>
+                      data={rows}
+                      x={(r) => x(r.ageMonths)}
+                      y={(r) => y(r.spendable)}
+                      y0={y(0)}
+                      yScale={y}
+                      curve={curveLinear}
+                      fill={`url(#${clip}-fill)`}
+                    />
+                  </g>
+                  <g clipPath={`url(#${clip})`}>
+                    <AreaClosed<Row>
+                      data={rows}
+                      x={(r) => x(r.ageMonths)}
+                      y={(r) => y(r.spendable)}
+                      y0={y(0)}
+                      yScale={y}
+                      curve={curveLinear}
+                      fill="#c5283d"
+                      opacity={0.16}
+                    />
+                  </g>
+                </>
               )}
               {visible.map((k) => (
                 <LinePath<Row>
@@ -218,17 +271,18 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                   y={(r) => y(r[k])}
                   curve={curveLinear}
                   stroke={SERIES[k].color}
-                  strokeWidth={2}
+                  strokeWidth={k === 'cautious' ? 2 : 2.5}
+                  strokeLinejoin="round"
                   strokeDasharray={SERIES[k].dash}
                 />
               ))}
-              <line x1={x(row.ageMonths)} x2={x(row.ageMonths)} y2={innerH} stroke="#0f172a" />
+              <line x1={x(row.ageMonths)} x2={x(row.ageMonths)} y2={innerH} stroke="#10201c" />
               {visible.map((k) => (
                 <circle
                   key={k}
                   cx={x(row.ageMonths)}
                   cy={y(row[k])}
-                  r={4}
+                  r={5}
                   fill={SERIES[k].color}
                   stroke="#fff"
                   strokeWidth={2}
@@ -247,8 +301,8 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
           max={rows.length - 1}
           value={index}
           onChange={(e) => setPicked(Number(e.target.value))}
-          aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${money(row.spendable)}`}
-          className="h-11 min-w-[7rem] flex-1 accent-indigo-600"
+          aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${roughMoney(row.spendable, 3)}`}
+          className="h-11 min-w-[7rem] flex-1 accent-primary"
         />
       </label>
 
@@ -259,7 +313,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
             type="button"
             aria-pressed={shown[k]}
             onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3 text-sm font-medium ${shown[k] ? 'border-slate-500 bg-muted' : 'border-border text-muted-foreground'}`}
+            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${shown[k] ? 'border-primary/50 bg-accent text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
           >
             <Swatch k={k} />
             {SERIES[k].label}
@@ -272,15 +326,13 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
 
       {events.length > 0 && (
         <div className="mt-4">
-          <h3 className="font-semibold">What changes and when</h3>
-          <p className="text-sm text-muted-foreground">
-            On the chart, the grey line marks when you stop working
-            {firstGap ? ' and the red line when money first falls short' : ''}.
-          </p>
-          <ul className="mt-1 text-sm">
+          <h3 className="font-bold">What changes and when</h3>
+          <ul className="mt-2">
             {events.map((e, i) => (
-              <li key={i} className="flex gap-3 py-1">
-                <span className="w-14 shrink-0 font-semibold">Age {years(e.ageMonths)}</span>
+              <li key={i} className="flex items-baseline gap-3 py-1.5">
+                <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
+                  Age {years(e.ageMonths)}
+                </span>
                 <span className="min-w-0 break-words">{e.text}</span>
               </li>
             ))}
@@ -289,7 +341,10 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
       )}
 
       <details className="mt-3 text-sm">
-        <summary className="cursor-pointer py-3 font-semibold">Show the figures as a table</summary>
+        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-base font-semibold text-primary">
+          Show the figures as a table
+          <ChevronDown aria-hidden className="chevron h-5 w-5 transition-transform" />
+        </summary>
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Figures by age">
           <table className="w-full text-right tabular-nums">
             <thead>
@@ -314,7 +369,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                     </th>
                     {KEYS.map((k) => (
                       <td key={k} className="py-1 pl-3">
-                        {money(r[k])}
+                        {r.ageMonths === now ? money(r[k]) : roughMoney(r[k], 3)}
                       </td>
                     ))}
                   </tr>
@@ -325,10 +380,34 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
       </details>
       <div className="mt-2">
         <Button variant="secondary" onClick={saveImage}>
+          <ImageDown aria-hidden className="h-5 w-5" />
           Save chart as image
         </Button>
       </div>
     </Card>
+  );
+}
+
+function Marker(props: {
+  x: number;
+  height: number;
+  color: string;
+  text: string;
+  children: ReactNode;
+}) {
+  return (
+    <g fill={props.text}>
+      <line
+        x1={props.x}
+        x2={props.x}
+        y1={-4}
+        y2={props.height}
+        stroke={props.color}
+        strokeWidth={1.5}
+        strokeDasharray="3 3"
+      />
+      {props.children}
+    </g>
   );
 }
 

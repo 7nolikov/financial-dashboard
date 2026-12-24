@@ -13,9 +13,12 @@ import {
   toItem,
   type SettingsName,
 } from '../components/entities';
+import { dueEvents, estimateOwed, type DueEvent } from '../state/balances';
+import { currentMonth } from '../state/clock';
 import { saveBalances, useStore, type ListName, type Lists } from '../state/store';
-import type { Field } from '../ui/draft';
+import type { Draft, Field } from '../ui/draft';
 import { Form } from '../ui/form';
+import { money } from '../ui/format';
 import { Button } from '../ui/kit';
 import { goBack } from '../ui/route';
 
@@ -111,20 +114,50 @@ export function SettingsEditor({ plan, name }: { plan: Plan; name: SettingsName 
 
 /** All balances at once, so the plan's starting month is true for every one. */
 export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: () => void }) {
-  const owned = plan.home && plan.home.buyAge === undefined ? plan.home : undefined;
-  const debts = plan.debts.filter((d) => d.startAge === undefined);
+  const today = currentMonth();
+  const due = dueEvents(plan, today);
+  const keyOf = (kind: DueEvent['kind']) => due.find((e) => e.kind === kind)?.key;
+  const [bought, sold] = [keyOf('buy'), keyOf('sell')];
+  const home = plan.home && (plan.home.buyAge === undefined || bought) ? plan.home : undefined;
+
   const fields: Field[] = [
+    ...due.map((e): Field => ({
+      name: e.key,
+      label: `Already happened: ${e.label} (${money(e.amount)})`,
+      type: 'check',
+      hint: 'Leave it off if it is still to come.',
+    })),
     { name: 'cash', label: 'Cash and current accounts', type: 'money' },
     ...plan.investments.map((i): Field => ({ name: i.id, label: i.label, type: 'money' })),
-    ...debts.map((d): Field => ({ name: d.id, label: `Still owed: ${d.label}`, type: 'money' })),
-    ...(owned ? [{ name: 'home', label: 'Value of your home', type: 'money' } as Field] : []),
+    ...plan.debts.flatMap((d): Field[] => {
+      const key = due.find((e) => e.kind === 'debt' && e.id === d.id)?.key;
+      if (d.startAge !== undefined && !key) return [];
+      const field: Field = { name: d.id, label: `Still owed: ${d.label}`, type: 'money' };
+      return [key ? { ...field, when: (draft) => draft[key] === true } : field];
+    }),
+    ...(home
+      ? [
+          {
+            name: 'home',
+            label: 'Value of your home',
+            type: 'money',
+            when: (draft) => (!bought || draft[bought] === true) && !(sold && draft[sold] === true),
+          } as Field,
+        ]
+      : []),
   ];
-  const initial = Object.fromEntries([
-    ['cash', String(Math.round(plan.cash))],
-    ...plan.investments.map((i) => [i.id, String(Math.round(i.balance))]),
-    ...debts.map((d) => [d.id, String(Math.round(d.balance))]),
-    ...(owned ? [['home', String(Math.round(owned.value))]] : []),
-  ]) as Record<string, string>;
+  const initial: Draft = {
+    ...Object.fromEntries(due.map((e) => [e.key, true])),
+    cash: String(Math.round(plan.cash)),
+    ...Object.fromEntries(plan.investments.map((i) => [i.id, String(Math.round(i.balance))])),
+    ...Object.fromEntries(
+      plan.debts.map((d) => [
+        d.id,
+        String(d.startAge === undefined ? Math.round(d.balance) : estimateOwed(plan, d.id, today)),
+      ]),
+    ),
+    ...(home ? { home: String(Math.round(home.value)) } : {}),
+  };
 
   return (
     <Form
@@ -132,14 +165,14 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       fields={fields}
       initial={initial}
       onSave={(v) => {
-        const value = (id: string, old: number) => (v[id] as number | undefined) ?? old;
+        const { cash, home: homeValue, ...rest } = v;
         saveBalances({
-          cash: value('cash', plan.cash),
-          investments: plan.investments.map((i) => ({ ...i, balance: value(i.id, i.balance) })),
-          debts: plan.debts
-            .map((d) => ({ ...d, balance: value(d.id, d.balance) }))
-            .filter((d) => d.balance > 0),
-          ...(owned ? { home: { ...owned, value: value('home', owned.value) } } : {}),
+          cash: cash as number,
+          byId: Object.fromEntries(
+            Object.entries(rest).filter((e): e is [string, number] => typeof e[1] === 'number'),
+          ),
+          ...(typeof homeValue === 'number' ? { home: homeValue } : {}),
+          done: new Set(due.filter((e) => v[e.key] === true).map((e) => e.key)),
         });
         onDone();
       }}

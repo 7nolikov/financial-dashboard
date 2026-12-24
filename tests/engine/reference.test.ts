@@ -133,6 +133,42 @@ describe("amounts at today's prices and with inflation", () => {
   });
 });
 
+describe('events at the current age, between birthdays', () => {
+  const at40 = { birthDate: '1985-08-15', cash: 50_000 }; // 40 years and 5 months
+  const total = (p: Plan, key: 'oneOffExpenses' | 'loanProceeds' | 'homeSale' | 'homePurchase') =>
+    projectPlan(p).reduce((sum, m) => sum + m[key], 0);
+
+  it('a one-time cost is paid once, in the first month', () => {
+    const p = plan({ ...at40, expenses: [expense(20_000, { frequency: 'once', fromAge: 40 })] });
+    expect(projectPlan(p)[1]!.cash).toBe(30_000);
+    expect(total(p, 'oneOffExpenses')).toBe(20_000);
+  });
+
+  it('a home is paid for, not received for free', () => {
+    const p = plan({ ...at40, home: { value: 300_000, buyAge: 40 } });
+    const points = projectPlan(p);
+    expect(points[0]!).toMatchObject({ home: 0, netWorth: 50_000 });
+    expect(points[1]!).toMatchObject({ home: 300_000, cash: -250_000, netWorth: 50_000 });
+  });
+
+  it('a home sale brings in its value', () => {
+    expect(total(plan({ ...at40, home: { value: 300_000, sellAge: 40 } }), 'homeSale')).toBe(
+      300_000,
+    );
+  });
+
+  it('a new loan pays out before it is repaid', () => {
+    const p = plan({ ...at40, debts: [debt(10_000, 0, 500, { startAge: 40 })] });
+    expect(projectPlan(p)[0]!.debt).toBe(0);
+    expect(projectPlan(p)[1]!).toMatchObject({ cash: 60_000, debt: 10_000 });
+  });
+
+  it('an age that is over stays in the past', () => {
+    const p = plan({ ...at40, expenses: [expense(20_000, { frequency: 'once', fromAge: 39 })] });
+    expect(total(p, 'oneOffExpenses')).toBe(0);
+  });
+});
+
 describe('rules beyond the reference examples', () => {
   it('employment income stops at retirement; other income does not', () => {
     const { points } = run(plan({ incomes: [income(2000), income(300, { kind: 'other' })] }));

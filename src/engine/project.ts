@@ -1,4 +1,4 @@
-import { monthsBetween } from './dates';
+import { eventMonth, monthsBetween } from './dates';
 import type { Debt, Expense, Income, MonthPoint, Plan } from './types';
 
 const monthlyGrowth = (yearly: number) => Math.pow(1 + yearly, 1 / 12) - 1;
@@ -8,7 +8,9 @@ type ActiveFlow = Expense | Income;
 /** Euro amount due in the month a person is `age` months old, before indexing. */
 function amountDue(flow: ActiveFlow, age: number, firstAge: number): number {
   if (flow.frequency === 'once') {
-    return flow.fromAge !== undefined && age === flow.fromAge * 12 ? flow.amount : 0;
+    return flow.fromAge !== undefined && age === eventMonth(flow.fromAge, firstAge)
+      ? flow.amount
+      : 0;
   }
   if (flow.fromAge !== undefined && age < flow.fromAge * 12) return 0;
   if (flow.toAge !== undefined && age >= flow.toAge * 12) return 0;
@@ -18,7 +20,7 @@ function amountDue(flow: ActiveFlow, age: number, firstAge: number): number {
   return (age - anchor) % 12 === 11 ? flow.amount : 0;
 }
 
-type RunningDebt = Debt & { owed: number; due: number; started: boolean };
+type RunningDebt = Debt & { owed: number; due: number; started: boolean; startsAt: number | null };
 
 /**
  * Projects a plan month by month until the planning age. The step order below
@@ -36,16 +38,19 @@ export function projectPlan(plan: Plan): MonthPoint[] {
     growth: monthlyGrowth(i.rate),
   }));
   const debts: RunningDebt[] = plan.debts.map((d) => {
-    const started = d.startAge === undefined || d.startAge * 12 < firstAge;
-    return { ...d, owed: started ? d.balance : 0, due: d.payment, started };
+    const startsAt = d.startAge === undefined ? null : eventMonth(d.startAge, firstAge);
+    const started = startsAt === null;
+    return { ...d, owed: started ? d.balance : 0, due: d.payment, started, startsAt };
   });
   const home = plan.home;
   const homeGrowth = monthlyGrowth(home?.growth ?? plan.inflation);
   const cashGrowth = monthlyGrowth(plan.cashRate);
   const priceGrowth = monthlyGrowth(plan.inflation);
-  const soldBefore = home?.sellAge !== undefined && home.sellAge * 12 < firstAge;
+  const buyMonth = home?.buyAge === undefined ? null : eventMonth(home.buyAge, firstAge);
+  const sellMonth = home?.sellAge === undefined ? null : eventMonth(home.sellAge, firstAge);
+  const soldBefore = home?.sellAge !== undefined && sellMonth === null;
   let homeValue = home && !soldBefore ? home.value : 0;
-  let homeOwned = homeValue > 0 && (home?.buyAge === undefined || home.buyAge * 12 < firstAge);
+  let homeOwned = homeValue > 0 && buyMonth === null;
 
   const snapshot = (t: number, ageMonths: number, index: number) => {
     let accessible = 0;
@@ -111,20 +116,18 @@ export function projectPlan(plan: Plan): MonthPoint[] {
 
     // 4. One-off events: loan, purchase, sale.
     for (const d of debts) {
-      if (d.started || d.startAge === undefined || age !== d.startAge * 12) continue;
+      if (d.started || age !== d.startsAt) continue;
       // Entered in today's euros; fixed in nominal terms once signed.
       d.started = true;
       d.owed = d.balance * index;
       d.due = d.payment * index;
       flows.loanProceeds += d.owed;
     }
-    if (home && !homeOwned && homeValue > 0 && home.buyAge !== undefined) {
-      if (age === home.buyAge * 12) {
-        homeOwned = true;
-        flows.homePurchase = homeValue;
-      }
+    if (home && !homeOwned && homeValue > 0 && age === buyMonth) {
+      homeOwned = true;
+      flows.homePurchase = homeValue;
     }
-    if (home && homeOwned && home.sellAge !== undefined && age === home.sellAge * 12) {
+    if (home && homeOwned && age === sellMonth) {
       flows.homeSale = homeValue;
       const linked = debts.find((d) => d.id === home.debtId);
       if (linked) {

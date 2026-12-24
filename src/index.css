@@ -1,29 +1,30 @@
+@import '@fontsource-variable/figtree/wght.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
-  /* Neutral slate surfaces + a single indigo accent. The app frame is built
-     from these tokens (bg-background / bg-card / border-border / text-muted-
-     foreground / bg-primary) so the chart can stay the one saturated focal
-     point on the page. */
-  --background: 210 40% 98%; /* slate-50 — app canvas */
-  --foreground: 222 47% 11%; /* slate-900 — primary text */
+  /* Quiet green-grey surfaces and one deep green, so the numbers stand out.
+     The same green draws "Spendable money" in the chart. */
+  --background: 150 14% 96%;
+  --foreground: 165 33% 10%;
   --card: 0 0% 100%;
-  --card-foreground: 222 47% 11%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222 47% 11%;
-  --primary: 243 75% 59%; /* indigo-600 — the only accent */
+  --primary: 168 81% 23%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 210 40% 96%; /* slate-100 */
-  --secondary-foreground: 222 47% 11%;
-  --muted: 210 40% 96%;
-  --muted-foreground: 215 19% 35%; /* slate-600: AA contrast on every surface */
-  --accent: 226 100% 97%; /* indigo-50 — subtle hover/active wash */
-  --accent-foreground: 243 75% 45%;
-  --border: 214 32% 91%; /* slate-200 */
-  --input: 214 32% 91%;
-  --ring: 243 75% 59%;
+  --muted: 154 16% 93%;
+  --muted-foreground: 160 11% 33%;
+  --accent: 158 36% 91%;
+  --accent-foreground: 168 81% 19%;
+  --border: 154 13% 88%;
+  --ring: 168 81% 23%;
+  /* Meanings, always shown together with words. */
+  --good: 160 84% 24%;
+  --good-soft: 152 50% 92%;
+  --care: 30 90% 29%;
+  --care-soft: 42 92% 90%;
+  --short: 352 66% 42%;
+  --short-soft: 354 80% 95%;
   --radius: 0.75rem;
 }
 
@@ -73,7 +74,7 @@ pre {
 select {
   appearance: none;
   padding-right: 2.5rem !important;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23475569' stroke-width='2'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23495d56' stroke-width='2'%3E%3Cpath d='M5 8l5 5 5-5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 0.75rem center;
   background-size: 1.25rem;
@@ -102,4 +103,56 @@ input[type='date']::-webkit-date-and-time-value {
   color: inherit;
   line-height: normal;
   min-height: 1.5em;
+}
+
+/* The age slider: a thin track and a thumb that is easy to grab. */
+input[type='range'] {
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: hsl(var(--border));
+}
+input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: hsl(var(--border));
+}
+input[type='range']::-webkit-slider-thumb {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  margin-top: -10px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  box-shadow: 0 1px 5px rgb(16 32 28 / 0.35);
+}
+input[type='range']::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border: 4px solid #fff;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  box-shadow: 0 1px 5px rgb(16 32 28 / 0.35);
+}
+
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary .chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
 }

@@ -1,13 +1,13 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { ChevronRight, X } from 'lucide-react';
+import { ChevronRight, X, type LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useStore } from '../state/store';
 import { navigate } from './route';
 
 const VARIANTS = {
-  primary: 'bg-primary text-primary-foreground hover:opacity-90',
+  primary: 'bg-primary text-primary-foreground shadow-card hover:bg-accent-foreground',
   secondary: 'border border-border bg-card text-foreground hover:bg-muted',
-  danger: 'border border-red-300 bg-card text-red-700 hover:bg-red-50',
+  danger: 'border border-short/40 bg-card text-short hover:bg-short-soft',
 };
 
 export function Button({
@@ -19,23 +19,20 @@ export function Button({
     <button
       type="button"
       {...props}
-      className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-base font-semibold transition-colors disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
+      className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl px-5 py-2 text-base font-semibold transition active:scale-[0.98] disabled:opacity-50 ${VARIANTS[variant]} ${className}`}
     />
   );
 }
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-border bg-card p-4 ${className}`}>
+    <section className={`rounded-2xl bg-card p-4 shadow-card ring-1 ring-border/60 ${className}`}>
       {children}
     </section>
   );
 }
 
-const TONES = {
-  info: 'border-indigo-200 bg-indigo-50 text-indigo-950',
-  warning: 'border-amber-300 bg-amber-50 text-amber-950',
-};
+const TONES = { info: 'bg-accent text-foreground', warning: 'bg-care-soft text-foreground' };
 
 export function Notice({
   tone = 'info',
@@ -45,7 +42,7 @@ export function Notice({
   children: ReactNode;
 }) {
   return (
-    <div role="status" className={`space-y-3 rounded-2xl border p-4 text-sm ${TONES[tone]}`}>
+    <div role="status" className={`space-y-3 rounded-2xl p-4 text-sm ${TONES[tone]}`}>
       {children}
     </div>
   );
@@ -85,7 +82,7 @@ export function TextLink({ to, children }: { to: string; children: ReactNode }) 
         e.preventDefault();
         navigate(to);
       }}
-      className="inline-flex min-h-[44px] items-center font-semibold text-indigo-700 underline"
+      className="inline-flex min-h-[44px] items-center font-semibold text-primary underline"
     >
       {children}
     </a>
@@ -142,17 +139,19 @@ export function Choice<T extends string>({
   value,
   options,
   onChange,
+  className = '',
 }: {
   label: string;
   value: T;
   options: [T, string][];
   onChange: (v: T) => void;
+  className?: string;
 }) {
   return (
     <div
       role="group"
       aria-label={label}
-      className="flex w-fit max-w-full flex-wrap rounded-lg border border-border"
+      className={`flex max-w-full flex-wrap rounded-xl bg-muted p-1 ${className}`}
     >
       {options.map(([v, text]) => (
         <button
@@ -160,7 +159,7 @@ export function Choice<T extends string>({
           type="button"
           aria-pressed={v === value}
           onClick={() => onChange(v)}
-          className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${v === value ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
+          className={`min-h-[44px] flex-auto rounded-lg px-3 text-sm font-semibold transition-colors ${v === value ? 'bg-card text-foreground shadow-card' : 'text-muted-foreground hover:text-foreground'}`}
         >
           {text}
         </button>
@@ -170,7 +169,7 @@ export function Choice<T extends string>({
 }
 
 /** Switches every amount in the result, the chart and the table at once. */
-export function EuroChoice() {
+export function EuroChoice({ className }: { className?: string }) {
   const euros = useStore((s) => s.euros);
   const setEuros = useStore((s) => s.setEuros);
   return (
@@ -178,10 +177,23 @@ export function EuroChoice() {
       label="Show amounts"
       value={euros}
       onChange={setEuros}
+      className={className}
       options={[
         ['today', "Today's prices"],
         ['future', 'With inflation'],
       ]}
     />
+  );
+}
+
+/** A soft round badge that gives a row its own face. Decoration only. */
+export function IconBadge({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      aria-hidden
+      className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-accent text-primary"
+    >
+      <Icon className="h-5 w-5" />
+    </span>
   );
 }

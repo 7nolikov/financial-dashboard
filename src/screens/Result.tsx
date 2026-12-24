@@ -1,11 +1,22 @@
+import {
+  Armchair,
+  CircleAlert,
+  CircleCheck,
+  CreditCard,
+  TriangleAlert,
+  Umbrella,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import { monthsBetween, type Evaluation, type Plan, type Results } from '../engine';
 import { currentMonth } from '../state/clock';
 import { useShown } from '../state/shown';
 import { useStore } from '../state/store';
 import { Chart } from '../components/Chart';
-import { duration, money, monthName, percent, years } from '../ui/format';
-import { Button, Card, EuroChoice, Notice, RowLink, TextLink } from '../ui/kit';
+import { LifeBar } from '../components/LifeBar';
+import { duration, money, monthName, percent, roughMoney, years } from '../ui/format';
+import { Button, Card, EuroChoice, IconBadge, Notice, RowLink, TextLink } from '../ui/kit';
 import { navigate } from '../ui/route';
 import { exportPlan } from '../components/actions';
 
@@ -13,10 +24,10 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   const { preview, hasPlan } = useShown();
   const { results } = evaluation.expected;
   return (
-    <div className="mx-auto max-w-2xl space-y-4 p-4 lg:grid lg:h-full lg:max-w-none lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-4 lg:space-y-0">
-      <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+    <div className="mx-auto max-w-2xl space-y-4 p-4 lg:grid lg:h-full lg:max-w-[1500px] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-5 lg:p-5 lg:space-y-0">
+      <div className="space-y-4 lg:min-h-0 lg:-m-2 lg:overflow-y-auto lg:p-2">
         {!hasPlan && preview?.summary && <Intro title={preview.title} summary={preview.summary} />}
-        <Prices />
+        <EuroChoice />
         <Headline plan={plan} evaluation={evaluation} />
         <Answers plan={plan} results={results} />
         {!preview && <Advice plan={plan} />}
@@ -30,10 +41,13 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
 /** First visit: say what the app does, and that these numbers are not theirs. */
 function Intro({ title, summary }: { title: string; summary: string }) {
   return (
-    <div className="px-1">
-      <p className="text-2xl font-bold leading-tight">Will your money cover your life?</p>
-      <p className="mt-1">
-        <strong>This is an example.</strong> {title}: {lowerFirst(summary)}.
+    <div className="px-1 pt-1">
+      <p className="text-[1.7rem] font-bold leading-tight tracking-tight">
+        Will your money cover your life?
+      </p>
+      <p className="mt-1.5 text-muted-foreground">
+        <strong className="text-foreground">This is an example.</strong> {title}:{' '}
+        {lowerFirst(summary)}.
       </p>
       <div className="flex flex-wrap gap-x-5">
         <TextLink to="/plan">See the numbers</TextLink>
@@ -45,53 +59,54 @@ function Intro({ title, summary }: { title: string; summary: string }) {
 
 const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
-/** The two ways to read every amount on this screen. */
-function Prices() {
-  const euros = useStore((s) => s.euros);
-  return (
-    <div className="px-1">
-      <EuroChoice />
-      <p className="mt-1 text-sm text-muted-foreground">
-        {euros === 'today'
-          ? 'Amounts show what the money is worth today.'
-          : 'Amounts are the euros of those future years.'}
-      </p>
-    </div>
-  );
-}
+const VERDICTS = {
+  holds: { label: 'Covered', icon: CircleCheck, tone: 'bg-good-soft text-good' },
+  'expected-only': { label: 'Tight', icon: CircleAlert, tone: 'bg-care-soft text-care' },
+  short: { label: 'Falls short', icon: TriangleAlert, tone: 'bg-short-soft text-short' },
+};
 
 function Headline({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
   const euros = useStore((s) => s.euros);
   const { expected, cautious, verdict } = evaluation;
   const [gap, next] = expected.results.shortfalls;
   const cautiousGap = cautious.results.shortfalls[0];
-  const short = gap !== undefined;
+  const { label, icon: Icon, tone } = VERDICTS[verdict];
 
   return (
-    <section
-      className={`rounded-2xl border p-5 ${short ? 'border-red-300 bg-red-50' : verdict === 'holds' ? 'border-emerald-300 bg-emerald-50' : 'border-amber-300 bg-amber-50'}`}
-    >
-      <h1>
-        <span className="block text-base font-medium">Money lasts until</span>{' '}
-        <span className="block text-4xl font-bold tracking-tight" data-testid="money-lasts">
-          {short ? `age ${years(gap.startAgeMonths)}` : `past age ${plan.planningAge}`}
+    <Card className="!p-5">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span aria-hidden className="font-medium text-muted-foreground">
+          Money lasts until
+        </span>
+        <p
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-semibold ${tone}`}
+        >
+          <Icon aria-hidden className="h-4 w-4 shrink-0" />
+          {label}
+        </p>
+      </div>
+      <h1 className="text-[2.6rem] font-bold leading-[1.15] tracking-tight">
+        <span className="sr-only">Money lasts until </span>
+        <span data-testid="money-lasts">
+          {gap ? `age ${years(gap.startAgeMonths)}` : `past age ${plan.planningAge}`}
         </span>
       </h1>
-      <div className="mt-2 space-y-2 text-sm">
-        {short && gap.lasting && (
+      <LifeBar plan={plan} results={expected.results} />
+      <div className="mt-4 space-y-2">
+        {gap?.lasting && (
           <p>
-            From then on your income does not cover your spending, and your savings are used up. By
-            age {plan.planningAge} you would be short of {money(gap.depth[euros])} in total.
+            From then on your income does not cover your spending and your savings are used up. By
+            age {plan.planningAge} about <strong>{roughMoney(gap.depth[euros])}</strong> would be
+            missing in total.
           </p>
         )}
-        {short && !gap.lasting && (
+        {gap && !gap.lasting && (
           <p>
-            Then you are short for {duration(gap.months)}, by up to {money(gap.depth[euros])}. After
-            that it recovers
+            Then you are short for {duration(gap.months)}, by up to about{' '}
+            <strong>{roughMoney(gap.depth[euros])}</strong>. After that it recovers
             {next ? `, until money falls short again at ${years(next.startAgeMonths)}` : ''}.
           </p>
         )}
-        {short && <p>Borrowing to fill the gap would cost more: loan interest is not included.</p>}
         {verdict === 'holds' && (
           <p>It also holds if investments earn 2 points less and prices rise 1 point faster.</p>
         )}
@@ -101,22 +116,40 @@ function Headline({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) 
             faster, money falls short at age {years(cautiousGap.startAgeMonths)}.
           </p>
         )}
-        {short && cautiousGap && cautiousGap.startAgeMonths < gap.startAgeMonths && (
+        {gap && cautiousGap && cautiousGap.startAgeMonths < gap.startAgeMonths && (
           <p>In the cautious case it falls short at age {years(cautiousGap.startAgeMonths)}.</p>
         )}
+        {gap && (
+          <p className="text-sm text-muted-foreground">
+            Borrowing to fill the gap would cost more: loan interest is not included.
+          </p>
+        )}
       </div>
-    </section>
+    </Card>
   );
 }
 
-function Answer({ title, value, children }: { title: string; value: string; children: ReactNode }) {
+function Answer({
+  icon,
+  title,
+  value,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  value: string;
+  children: ReactNode;
+}) {
   return (
-    <div className="py-3 first:pt-0 last:pb-0">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-        <h2 className="font-medium">{title}</h2>
-        <p className="text-xl font-bold tabular-nums">{value}</p>
+    <div className="flex gap-3 py-3.5 first:pt-0.5 last:pb-0.5">
+      <IconBadge icon={icon} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          <h2 className="min-w-0 hyphens-auto break-words font-semibold">{title}</h2>
+          <p className="text-lg font-bold tabular-nums">{value}</p>
+        </div>
+        <div className="text-sm text-muted-foreground">{children}</div>
       </div>
-      <p className="mt-0.5 text-sm text-muted-foreground">{children}</p>
     </div>
   );
 }
@@ -128,6 +161,7 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
     <Card>
       <div className="divide-y divide-border">
         <Answer
+          icon={Wallet}
           title={margin < 0 ? 'Short each month' : 'Left each month'}
           value={money(Math.abs(margin))}
         >
@@ -136,11 +170,20 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
             : 'Before saving, averaged over the next 12 months.'}
         </Answer>
         <Answer
+          icon={Umbrella}
           title="Safety buffer"
           value={
             buffer === null ? '–' : buffer >= 100 ? '100+ months' : `${buffer.toFixed(1)} months`
           }
         >
+          {buffer !== null && (
+            <span aria-hidden className="my-1.5 block h-1.5 overflow-hidden rounded-full bg-muted">
+              <span
+                className={`block h-full rounded-full ${buffer >= plan.bufferTarget ? 'bg-primary' : 'bg-[#c98500]'}`}
+                style={{ width: `${Math.min(100, (buffer / plan.bufferTarget) * 100)}%` }}
+              />
+            </span>
+          )}
           {buffer === null
             ? 'Add your spending to see how long your cash would last.'
             : buffer >= plan.bufferTarget
@@ -148,6 +191,7 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
               : `Your cash covers less than the ${plan.bufferTarget} months you aim for.`}
         </Answer>
         <Answer
+          icon={CreditCard}
           title="Debt-free"
           value={
             debtFree.status === 'none'
@@ -164,8 +208,9 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
               : `Still in debt at ${plan.planningAge} with the payments you entered.`}
         </Answer>
         <Answer
+          icon={Armchair}
           title="Missing in retirement"
-          value={retirement === null ? '–' : `${money(retirement.gap[euros])} a month`}
+          value={retirement === null ? '–' : `${roughMoney(retirement.gap[euros], 3)} a month`}
         >
           {retirement === null
             ? 'Retirement starts after the age you plan to.'
@@ -242,8 +287,11 @@ function Basis({ plan, results }: { plan: Plan; results: Results }) {
   return (
     <div className="space-y-2 px-1 text-sm text-muted-foreground">
       <p>
-        Balances from {monthName(plan.asOf)}. Prices rise {percent(plan.inflation)} a year. Amounts
-        are after tax. This is not financial advice.
+        Balances from {monthName(plan.asOf)}. Amounts are after tax. This is not financial advice.
+      </p>
+      <p>
+        We assume that pay, pensions and spending all rise with prices, {percent(plan.inflation)} a
+        year. Real pensions can rise more slowly; mark one as fixed to see the harder case.
       </p>
       {results.reducedSavingMonths > 0 && (
         <p>

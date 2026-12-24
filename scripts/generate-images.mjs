@@ -10,10 +10,10 @@ const render = (svg, file, width) => {
   console.log(`${file}: ${Math.round(png.length / 1024)} KB`);
 };
 
-const mark = `<path d="M20 66 L40 50 L56 58 L80 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 78 H80" stroke="#c7d2fe" stroke-width="5" stroke-linecap="round"/>`;
+const mark = `<path d="M20 66 L40 50 L56 58 L80 32" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 78 H80" stroke="#a9dccd" stroke-width="5" stroke-linecap="round"/>`;
 
 const icon = ({ radius, scale }) =>
-  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="${radius}" fill="#4338ca"/><g transform="translate(50 50) scale(${scale}) translate(-50 -55)">${mark}</g></svg>`;
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" rx="${radius}" fill="#0b6b57"/><g transform="translate(50 50) scale(${scale}) translate(-50 -55)">${mark}</g></svg>`;
 
 const rounded = icon({ radius: 20, scale: 0.95 });
 const square = icon({ radius: 0, scale: 0.75 }); // fits any mask shape
@@ -27,12 +27,12 @@ const text = (y, size, weight, fill, content, x = 80) =>
   `<text x="${x}" y="${y}" font-family="Helvetica, Arial, sans-serif" font-size="${size}" font-weight="${weight}" fill="${fill}">${content}</text>`;
 render(
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630">
-    <rect width="1200" height="630" fill="#f8fafc"/>
+    <rect width="1200" height="630" fill="#f3f6f5"/>
     <g transform="translate(80 70) scale(0.9)">${rounded.replace(/<\/?svg[^>]*>/g, '')}</g>
-    ${text(128, 34, 700, '#334155', 'Financial Life Tracker', 195)}
-    ${text(300, 76, 700, '#0f172a', 'Will your money')}
-    ${text(390, 76, 700, '#0f172a', 'cover your life?')}
-    ${text(480, 34, 400, '#334155', 'Five questions. No account. Your plan stays in your browser.')}
+    ${text(128, 34, 700, '#495d56', 'Financial Life Tracker', 195)}
+    ${text(300, 76, 700, '#10201c', 'Will your money')}
+    ${text(390, 76, 700, '#10201c', 'cover your life?')}
+    ${text(480, 34, 400, '#495d56', 'Five questions. No account. Your plan stays in your browser.')}
   </svg>`,
   'og-image.png',
   1200,

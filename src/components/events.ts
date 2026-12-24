@@ -1,4 +1,4 @@
-import type { Case, Plan } from '../engine';
+import { eventMonth, type Case, type Plan } from '../engine';
 
 export type LifeEvent = { ageMonths: number; text: string };
 
@@ -10,16 +10,22 @@ export function lifeEvents(plan: Plan, { results }: Case): LifeEvent[] {
   const at = (age: number | undefined, text: string) => {
     if (age !== undefined) events.push({ ageMonths: age * 12, text });
   };
+  /** One-time events planned for the current age happen now. */
+  const once = (age: number | undefined, text: string) => {
+    const month = age === undefined ? null : eventMonth(age, now);
+    if (month !== null) events.push({ ageMonths: month, text });
+  };
 
   if (plan.incomes.some((i) => i.kind === 'employment')) at(plan.retirementAge, 'You stop working');
   for (const f of [...plan.incomes, ...plan.expenses]) {
-    at(f.fromAge, f.frequency === 'once' ? f.label : `${f.label} starts`);
+    if (f.frequency === 'once') once(f.fromAge, f.label);
+    else at(f.fromAge, `${f.label} starts`);
     at(f.toAge, `${f.label} stops`);
   }
   for (const i of plan.investments) at(i.availableFromAge, `${i.label} can be used`);
-  for (const d of plan.debts) at(d.startAge, `${d.label} is taken out`);
-  at(plan.home?.buyAge, 'You buy a home');
-  at(plan.home?.sellAge, 'You sell your home');
+  for (const d of plan.debts) once(d.startAge, `${d.label} is taken out`);
+  once(plan.home?.buyAge, 'You buy a home');
+  once(plan.home?.sellAge, 'You sell your home');
   if (results.debtFree.status === 'age') {
     events.push({ ageMonths: results.debtFree.ageMonths, text: 'Your last debt is paid off' });
   }

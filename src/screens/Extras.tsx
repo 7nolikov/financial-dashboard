@@ -137,7 +137,7 @@ export function Share({ plan }: { plan: Plan | null }) {
               type="checkbox"
               checked={agreed}
               onChange={(e) => setAgreed(e.target.checked)}
-              className="h-5 w-5 shrink-0 accent-indigo-600"
+              className="h-5 w-5 shrink-0 accent-primary"
             />
             I understand what this link reveals
           </label>
@@ -209,7 +209,7 @@ export function Help() {
           <li>
             Prices rise 2% a year, the{' '}
             <a
-              className="text-indigo-700 underline"
+              className="text-primary underline"
               href="https://www.ecb.europa.eu/mopo/strategy/pricestab/html/index.en.html"
               target="_blank"
               rel="noreferrer"
@@ -219,7 +219,13 @@ export function Help() {
             . You can change it.
           </li>
           <li>New investments start at 4% a year and cash at 0%. These are not forecasts.</li>
-          <li>All amounts are after tax.</li>
+          <li>
+            Pay, state pension and spending rise with prices. Real pensions can rise more slowly: to
+            see the harder case, mark yours as an amount that never rises.
+          </li>
+          <li>
+            All amounts are after tax. Far-off amounts are rounded, because they are estimates.
+          </li>
         </ul>
       </section>
       <section>

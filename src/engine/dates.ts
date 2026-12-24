@@ -29,3 +29,13 @@ export function monthsBetween(from: string, to: string): number {
   if (!a || !b) throw new Error(`Invalid date: ${from} or ${to}`);
   return (b.year - a.year) * 12 + (b.month - a.month);
 }
+
+/**
+ * The month (as age in months) in which something planned "at age N" happens.
+ * Someone aged 40 and 5 months who enters 40 means this year, so it happens now.
+ * Null when that age is already over.
+ */
+export function eventMonth(eventAge: number, nowMonths: number): number | null {
+  if (eventAge * 12 >= nowMonths) return eventAge * 12;
+  return eventAge === Math.floor(nowMonths / 12) ? nowMonths : null;
+}

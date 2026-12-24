@@ -46,7 +46,7 @@ function cspPlugin(): Plugin {
 const BASE = '/financial-dashboard/';
 
 /** Files from public/ the app does not need offline. */
-const NOT_OFFLINE = /^(og-image|robots|sitemap)/;
+const NOT_OFFLINE = /^(og-image|robots|sitemap|licenses)/;
 
 /** Writes sw.js with the exact list of files to cache (ADR-0002, D4). */
 function serviceWorkerPlugin(): Plugin {
