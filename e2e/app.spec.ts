@@ -481,6 +481,27 @@ test('chart: a shortage is an amount a month, never a debt', async ({ page }) =>
   );
 });
 
+test('chart: stays still while the pointer or the slider moves along it', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  const chart = page.getByRole('img', { name: /Line chart/ });
+  await chart.scrollIntoViewIfNeeded();
+  const start = (await chart.boundingBox())!;
+  let notes = 0;
+  for (let i = 1; i <= 40; i++) {
+    await page.mouse.move(start.x + (start.width * i) / 41, start.y + start.height / 2);
+    notes += await page.getByTestId('event-note').count();
+    expect(await chart.boundingBox(), `at step ${i}`).toEqual(start);
+  }
+  expect(notes).toBeGreaterThan(0);
+  const slider = page.getByRole('slider', { name: 'Look at age' });
+  const last = Number(await slider.getAttribute('max'));
+  for (const month of [0, 60, last - 60, last]) {
+    await slider.fill(String(month));
+    const now = (await chart.boundingBox())!;
+    expect(now.height).toBe(start.height);
+  }
+});
+
 test('both price modes give the same ages; only amounts differ (C1)', async ({ page }) => {
   await startPlan(page, { pension: '1000' });
   const mode = (name: string) => page.getByRole('button', { name });

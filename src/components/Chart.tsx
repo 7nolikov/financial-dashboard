@@ -175,32 +175,55 @@ export function Chart({
           />
         </div>
 
-        <div
-          aria-live="polite"
-          className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm"
-        >
-          <p className="font-semibold">{index === 0 ? 'Now' : `Age ${years(row.ageMonths)}`}</p>
-          {visible.map((k) => (
-            <p key={k} className="flex flex-wrap items-baseline gap-x-1.5">
-              <Swatch k={k} />
-              <span className="text-muted-foreground">{SERIES[k].label}</span>
-              {/* Every line starts from the same money, so today it is said once. */}
-              {(index > 0 || k === 'spendable' || row[k] !== row.spendable) && (
-                <strong className="font-semibold tabular-nums">
-                  {index === 0 ? money(row[k]) : roughMoney(row[k], 3)}
+        {/* Always the same height, whatever the figures, so the chart below never moves. */}
+        <div aria-live="polite" className="mt-2 text-sm" data-testid="readout">
+          <p className="truncate font-semibold">
+            {index === 0 ? 'Now' : `Age ${years(row.ageMonths)}`}
+            {row.short && <span className="text-short"> · {missing(row.short)}</span>}
+          </p>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-3 gap-y-1">
+            {visible.map((k) => (
+              <p key={k} className="min-w-0">
+                <span className="flex items-center gap-x-1.5 text-muted-foreground">
+                  <Swatch k={k} />
+                  <span className="truncate">{SERIES[k].label}</span>
+                </span>
+                {/* Every line starts from the same money, so today it is said once. */}
+                <strong className="block truncate font-semibold tabular-nums">
+                  {index === 0 && k !== 'spendable' && row[k] === row.spendable
+                    ? 'the same today'
+                    : index === 0
+                      ? money(row[k])
+                      : roughMoney(row[k], 3)}
                 </strong>
-              )}
-            </p>
-          ))}
-          {row.short && <p className="font-semibold text-short">{missing(row.short)}</p>}
-          {index > 0 && eventsNow.length > 0 && (
-            <p className="basis-full text-muted-foreground">
-              {eventsNow.map((e) => e.text).join(' · ')}
-            </p>
-          )}
+              </p>
+            ))}
+          </div>
         </div>
 
-        <div ref={ref} className="mt-2 h-[248px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+        <div ref={ref} className="relative mt-1 h-[248px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+          {/* Lies over the chart, on the side away from the pointer. */}
+          <div
+            aria-live="polite"
+            className="pointer-events-none absolute max-w-[55%]"
+            style={{
+              top: padTop + 4,
+              ...(x(row.ageMonths) > innerW / 2 ? { left: padLeft + 6 } : { right: PAD.right + 6 }),
+            }}
+          >
+            {index > 0 && eventsNow.length > 0 && (
+              <ul
+                data-testid="event-note"
+                className="rounded-lg border border-border bg-card px-2.5 py-1.5 text-sm shadow-card"
+              >
+                {eventsNow.map((e, i) => (
+                  <li key={i} className="break-words">
+                    {e.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <svg
             width={width}
             height={height}
