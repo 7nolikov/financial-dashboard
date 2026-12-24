@@ -136,7 +136,8 @@ function Answer({
 function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
   const euros = useStore((s) => s.euros);
   const { monthlyMargin: margin, bufferMonths: buffer, debtFree, retirement } = r;
-  const { saving, working } = facts(plan);
+  const { saving, working, stopsSoon, deficit } = facts(plan);
+  const overspends = working && deficit >= 1;
   // Once someone lives on a pension, the first answer already says what savings cover.
   const ahead = retirement === null || retirement.startAgeMonths > r.ageMonths;
   return (
@@ -147,14 +148,16 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
           title={
             margin >= 0
               ? 'Left each month'
-              : working
+              : overspends
                 ? 'Short each month'
                 : 'From savings each month'
           }
           value={money(Math.abs(margin))}
         >
           {margin < 0
-            ? 'More goes out than comes in, averaged over the next 12 months.'
+            ? stopsSoon
+              ? 'Averaged over the next 12 months, in which your pay ends.'
+              : 'More goes out than comes in, averaged over the next 12 months.'
             : saving > 0
               ? `Averaged over the next 12 months. You plan to save ${money(saving)} of it.`
               : `Averaged over the next 12 months. The plan keeps it in cash at ${percent(plan.cashRate)}.`}

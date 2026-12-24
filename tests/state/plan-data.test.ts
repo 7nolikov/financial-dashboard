@@ -94,7 +94,13 @@ describe('links and files', () => {
   });
 
   it('an exported file round-trips; other files are refused', () => {
-    expect(planFromFile(planToFile(example()))).toEqual(example());
+    const checkIns = [{ asOf: '2025-12', shortAt: 936, netWorth: 12_000 }];
+    const file = planToFile(example(), checkIns);
+    expect(planFromFile(file)).toEqual({ plan: example(), checkIns });
+    // Files saved before check-ins existed still open.
+    const older = JSON.parse(file);
+    delete older.checkIns;
+    expect(planFromFile(JSON.stringify(older))).toEqual({ plan: example(), checkIns: [] });
     expect(planFromFile('{}')).toBeNull();
     expect(planFromFile('not json')).toBeNull();
   });

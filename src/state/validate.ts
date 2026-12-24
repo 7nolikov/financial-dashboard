@@ -174,3 +174,22 @@ export function readPlan(raw: unknown): Plan | null {
     home: readHome(raw['home'], debts),
   });
 }
+
+/** How the plan stood before an update, to show progress since then. */
+export type CheckIn = {
+  asOf: string;
+  /** Age in months when money first fell short; null when it never did. */
+  shortAt: number | null;
+  netWorth: number;
+};
+
+export function readCheckIns(raw: unknown): CheckIn[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-MAX_CHECK_INS).flatMap((c): CheckIn[] => {
+    if (!isRecord(c) || typeof c['asOf'] !== 'string') return [];
+    const netWorth = num(c['netWorth'], -1e12, 1e12);
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c['asOf']) || netWorth === undefined) return [];
+    return [{ asOf: c['asOf'], shortAt: num(c['shortAt'], 0, 1440) ?? null, netWorth }];
+  });
+}
+export const MAX_CHECK_INS = 60;

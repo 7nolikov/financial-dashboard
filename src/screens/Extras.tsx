@@ -19,7 +19,7 @@ export function Menu({ plan }: { plan: Plan | null }) {
       toast.error('This file is not a plan saved from this app. Nothing was changed.');
       return;
     }
-    withUndo('Plan imported.', () => setPlan(imported));
+    withUndo('Plan imported.', () => setPlan(imported.plan, { checkIns: imported.checkIns }));
     navigate('/', { replace: true });
   };
 
@@ -233,14 +233,18 @@ export function Help() {
           </li>
           <li>Spending less or more is shared over your everyday entries, for life.</li>
           <li>Extra investing is assumed to earn 4% a year and stops when you stop working.</li>
-          <li>Your state pension stays the same if you stop working earlier or later.</li>
+          <li>
+            Stopping work earlier lowers a state pension that has not started by 2.5% a year, one
+            year of a 40-year career. Working longer does not raise it. The real rules differ by
+            country.
+          </li>
         </ul>
       </section>
       <section>
         <h2>Your next step</h2>
         <p>
-          The order is fixed: a monthly deficit, one month of buffer, debt that costs 8% or more,
-          your full buffer, a missing state pension, and then the long run.
+          The order is fixed: a monthly deficit or having no pay, one month of buffer, debt that
+          costs 8% or more, your full buffer, a missing state pension, and then the long run.
         </p>
       </section>
       <section>

@@ -4,7 +4,7 @@ import { download, planToFile } from '../state/transfer';
 import { useStore } from '../state/store';
 
 export function exportPlan(plan: Plan) {
-  download(`financial-plan-${plan.asOf}.json`, planToFile(plan));
+  download(`financial-plan-${plan.asOf}.json`, planToFile(plan, useStore.getState().checkIns));
   toast.success('Saved a copy of your plan. The file is not encrypted, so keep it private.');
 }
 

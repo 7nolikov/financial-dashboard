@@ -72,6 +72,59 @@ describe('levers', () => {
   });
 });
 
+describe('stopping work, debt and a new job', () => {
+  it('stopping 4 years early lowers a pension of €1,000 by 4 × 2.5% to €900', () => {
+    const amount = (retireAt: number, base = typical()) =>
+      applyTrial(base, trial({ retireAt })).incomes.find((i) => i.kind === 'pension')!.amount;
+    expect(amount(63)).toBe(900);
+    expect(amount(70)).toBe(1000);
+  });
+
+  it('repays a debt from cash above the buffer: 9,000 − 3 × 1,700 = €3,900', () => {
+    const p = typical({ cash: 9000, debts: [debt(6000, 0.2, 200)] });
+    const next = applyTrial(p, trial({ clearDebt: true }));
+    expect(next.cash).toBe(5100);
+    expect(next.debts[0]!.balance).toBe(2100);
+    const small = typical({ cash: 9000, debts: [debt(1000, 0.2, 200)] });
+    expect(applyTrial(small, trial({ clearDebt: true }))).toMatchObject({ cash: 8000, debts: [] });
+  });
+
+  it('picks the costliest debt, and never spends the same money twice', () => {
+    const p = typical({ cash: 9000, debts: [debt(5000, 0.03, 100), debt(5000, 0.2, 100)] });
+    const next = applyTrial(
+      p,
+      trial({ payDebt: 200, invest: 900, clearDebt: true, investCash: true }),
+    );
+    expect(next.debts.map((d) => d.payment)).toEqual([100, 300]);
+    expect(next.investments[0]).toMatchObject({ contribution: 100 });
+    expect(next.cash).toBe(5100);
+  });
+
+  it('does not suggest repaying a debt with cash that is needed to live on', () => {
+    const p = plan({
+      cash: 12_000,
+      expenses: [expense(1500)],
+      debts: [debt(3000, 0.15, 100)],
+    });
+    const step = nextSteps(p, evaluate(p), '2026-01').find((s) => s.id === 'debt')!;
+    expect(step.title).toBe('Make “Loan” cheaper');
+  });
+
+  it('pay from a new job ends with work', () => {
+    const p = plan({ expenses: [expense(1000)] });
+    expect(applyTrial(p, trial({ earn: 1500 })).incomes[0]).toMatchObject({ kind: 'employment' });
+  });
+
+  it('someone whose next job is planned is not told to find one', () => {
+    const p = plan({
+      cash: 20_000,
+      incomes: [income(2500, { fromAge: 42 }), income(1000, { kind: 'pension', fromAge: 67 })],
+      expenses: [expense(800)],
+    });
+    expect(nextSteps(p, evaluate(p), '2026-01').map((s) => s.id)).not.toContain('work');
+  });
+});
+
 describe('ways to reach the goal', () => {
   it('finds the smallest cut: 324 × (500 + x) = 336 × (500 − x) gives 9.09, so €10', () => {
     // 27 years × 12 = 324 months of saving, 28 × 12 = 336 months of drawing €500.

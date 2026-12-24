@@ -19,6 +19,7 @@ import { useStore } from '../state/store';
 import {
   LIFE_EVENTS,
   NO_TRIAL,
+  PENSION_LOSS_PER_YEAR,
   applyTrial,
   eventValues,
   facts,
@@ -161,7 +162,8 @@ function Levers({ plan, trial }: { plan: Plan; trial: Trial }) {
           onChange={(spend) => set({ spend })}
         />
       )}
-      {f.working &&
+      {(f.working || trial.earn > 0) &&
+        !f.retired &&
         (limits.invest >= 10 ? (
           <Slider
             label="Invest more"
@@ -189,7 +191,7 @@ function Levers({ plan, trial }: { plan: Plan; trial: Trial }) {
             retireAt === plan.retirementAge
               ? undefined
               : retireAt < plan.retirementAge
-                ? 'Your state pension is kept the same here. Stopping early usually lowers it.'
+                ? `Counts a state pension about ${percent((plan.retirementAge - retireAt) * PENSION_LOSS_PER_YEAR)} lower. Your pension office knows the real amount.`
                 : 'Your state pension is kept the same here. Working longer may raise it.'
           }
           value={retireAt}
@@ -200,19 +202,47 @@ function Levers({ plan, trial }: { plan: Plan; trial: Trial }) {
         />
       )}
       <Slider
-        label="Extra income"
+        label={f.betweenJobs ? 'Pay from a new job' : 'Extra income'}
         text={`${money(trial.earn)} a month`}
         detail={
-          f.working
-            ? 'After tax, until you stop working.'
-            : 'For example a benefit you have not claimed, or a room to let.'
+          f.retired
+            ? 'For example a benefit you have not claimed, or a room to let.'
+            : f.betweenJobs && f.otherIncome > 0
+              ? 'After tax. If a benefit ends when you work, give it an end age in My plan.'
+              : 'After tax, from now until you stop working.'
         }
         value={trial.earn}
         min={0}
-        max={limits.earn}
-        step={10}
+        max={limits.earn.max}
+        step={limits.earn.step}
         onChange={(earn) => set({ earn })}
       />
+      {f.costliest && limits.payDebt >= 10 && (
+        <Slider
+          label={`Pay more on “${f.costliest.label}”`}
+          text={`${money(Math.min(trial.payDebt, limits.payDebt))} a month`}
+          detail={`On top of ${money(f.costliest.payment)}. This debt costs ${percent(f.costliest.rate)} a year.`}
+          value={Math.min(trial.payDebt, limits.payDebt)}
+          min={0}
+          max={limits.payDebt}
+          step={10}
+          onChange={(payDebt) => set({ payDebt })}
+        />
+      )}
+      {f.costliest && limits.clearDebt > 0 && (
+        <label className="flex min-h-[44px] items-center gap-3">
+          <input
+            type="checkbox"
+            checked={trial.clearDebt}
+            onChange={(e) => set({ clearDebt: e.target.checked })}
+            className="h-5 w-5 shrink-0 accent-primary"
+          />
+          <span>
+            Repay {money(limits.clearDebt)} of “{f.costliest.label}” from savings, and keep your{' '}
+            {plan.bufferTarget}-month buffer
+          </span>
+        </label>
+      )}
       {limits.cash > 0 && (
         <label className="flex min-h-[44px] items-center gap-3">
           <input
@@ -277,6 +307,9 @@ function Ways({ plan, trial }: { plan: Plan; trial: Trial }) {
                   <span className="block text-sm font-normal text-muted-foreground">
                     A little of each
                   </span>
+                )}
+                {w.note && (
+                  <span className="block text-sm font-normal text-muted-foreground">{w.note}</span>
                 )}
               </span>
               <span

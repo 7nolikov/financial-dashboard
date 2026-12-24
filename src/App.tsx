@@ -5,7 +5,7 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
 import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -18,13 +18,16 @@ import { Result } from './screens/Result';
 import { Start } from './screens/Start';
 import { nextStep } from './screens/start-steps';
 import { Welcome } from './screens/Welcome';
-import { WhatIf } from './screens/WhatIf';
 import { currentMonth } from './state/clock';
 import { useShown } from './state/shown';
 import { useStorageStatus, useStore } from './state/store';
 import { planFromHash } from './state/transfer';
 import { Button, Notice, Sheet } from './ui/kit';
 import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
+
+/** Loaded right after the first screen, so that screen stays small and the tab opens at once. */
+const loadWhatIf = () => import('./screens/WhatIf');
+const WhatIf = lazy(() => loadWhatIf().then((m) => ({ default: m.WhatIf })));
 
 type Tab = 'result' | 'what-if' | 'plan';
 const TABS: { id: Tab; path: string; label: string; icon: LucideIcon }[] = [
@@ -89,6 +92,10 @@ function useSheet(parts: string[]): View | null {
 
 function Shell() {
   usePlanLinks();
+  useEffect(() => {
+    // Offline before the first download: the tab tries again when it is opened.
+    loadWhatIf().catch(() => undefined);
+  }, []);
   const path = usePath();
   const wide = useMediaQuery('(min-width: 1024px)');
   const { preview, active, hasPlan } = useShown();
@@ -116,7 +123,9 @@ function Shell() {
   const result = waiting ? (
     <AskBalances />
   ) : active && evaluation && tab === 'what-if' ? (
-    <WhatIf plan={active} evaluation={evaluation} />
+    <Suspense fallback={null}>
+      <WhatIf plan={active} evaluation={evaluation} />
+    </Suspense>
   ) : active && evaluation ? (
     <Result plan={active} evaluation={evaluation} />
   ) : (

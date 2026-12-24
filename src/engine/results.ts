@@ -157,7 +157,7 @@ const NEARLY_MONTHS = 12;
 
 export function outlook(plan: Plan, { expected, verdict }: Evaluation): Outlook {
   const spends = plan.expenses.some((e) => e.frequency !== 'once' && e.amount > 0);
-  if (!spends && plan.debts.length === 0) return 'unknown';
+  if (!spends) return 'unknown';
   if (verdict === 'holds') return 'holds';
   if (verdict === 'expected-only') return 'tight';
   const yearly = expected.points.slice(-12).map((p) => (p.expenses + p.debtPayments) / p.index);

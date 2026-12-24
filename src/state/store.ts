@@ -13,7 +13,7 @@ import { moveToMonth, type NewBalances } from './balances';
 import { currentMonth } from './clock';
 import { migrateV1 } from './migrate-v1';
 import { NO_TRIAL, type Trial } from './trial';
-import { isRecord, num, readPlan } from './validate';
+import { isRecord, MAX_CHECK_INS, readCheckIns, readPlan, type CheckIn } from './validate';
 
 export const STORAGE_KEY = 'flt-state';
 export const V1_BACKUP_KEY = 'flt-state-v1-backup';
@@ -25,14 +25,6 @@ export type StartDraft = Record<string, string | boolean>;
 
 /** Show amounts at today's prices, or in the euros of each future year. */
 export type EuroMode = 'today' | 'future';
-
-/** How the plan stood before an update, to show progress since then. */
-export type CheckIn = {
-  asOf: string;
-  /** Age in months when money first fell short; null when it never did. */
-  shortAt: number | null;
-  netWorth: number;
-};
 
 type Saved = {
   plan: Plan | null;
@@ -69,7 +61,7 @@ type Store = Saved & {
   /** Changes being tried on the plan on screen. Never saved. */
   trial: Trial;
   setTrial: (trial: Trial) => void;
-  setPlan: (plan: Plan, options?: { rough?: boolean }) => void;
+  setPlan: (plan: Plan, options?: { rough?: boolean; checkIns?: CheckIn[] }) => void;
   update: (change: Partial<Plan>) => void;
   /** Replaces the plan with a changed version of itself. */
   keepChanges: (plan: Plan) => void;
@@ -106,17 +98,6 @@ function keepCopy(key: string, content: string | null) {
     // No room for a copy; the original is still under its own key.
   }
 }
-
-function readCheckIns(raw: unknown): CheckIn[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.slice(-MAX_CHECK_INS).flatMap((c): CheckIn[] => {
-    if (!isRecord(c) || typeof c['asOf'] !== 'string') return [];
-    const netWorth = num(c['netWorth'], -1e12, 1e12);
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(c['asOf']) || netWorth === undefined) return [];
-    return [{ asOf: c['asOf'], shortAt: num(c['shortAt'], 0, 1440) ?? null, netWorth }];
-  });
-}
-const MAX_CHECK_INS = 60;
 
 /** Reads any saved state safely. Runs on every load, not only on upgrades (D1). */
 export function readSaved(raw: unknown): Saved {
@@ -193,7 +174,7 @@ export const useStore = create<Store>()(
         setPlan: (plan, options) =>
           set({
             trial: NO_TRIAL,
-            checkIns: [],
+            checkIns: options?.checkIns ?? [],
             plan,
             rough: options?.rough ?? false,
             needsBalances: false,

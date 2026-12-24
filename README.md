@@ -44,6 +44,9 @@ pnpm lint
 pnpm typecheck
 ```
 
+`tests/people/` holds fifty invented people, each with the advice a sensible friend would give first. Run
+`pnpm test` after changing any advice.
+
 Requires Node 24.
 
 Decisions are recorded in [`docs/adr/`](docs/adr/README.md). See also the [data](docs/DATA_DESIGN.md) and

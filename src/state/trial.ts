@@ -1,4 +1,11 @@
-import { cautiousPlan, monthsBetween, projectPlan, type Plan } from '../engine';
+import {
+  cautiousPlan,
+  monthsBetween,
+  projectPlan,
+  summarize,
+  type Debt,
+  type Plan,
+} from '../engine';
 import { money, percent } from '../ui/format';
 import { DEFAULTS, LIMITS, newId } from './validate';
 
@@ -13,7 +20,7 @@ export type EventValues = Record<string, number>;
 export type Trial = {
   /** Change in monthly spending, for life. Negative means spending less. */
   spend: number;
-  /** Extra monthly income after tax. */
+  /** Extra monthly income after tax, or the pay of a new job. */
   earn: number;
   /** Invested each month on top of the plan, from money that is left over. */
   invest: number;
@@ -21,16 +28,30 @@ export type Trial = {
   retireAt?: number;
   /** Invest the cash above the safety buffer. */
   investCash: boolean;
+  /** Paid each month on top, on the most expensive debt. */
+  payDebt: number;
+  /** Use the cash above the safety buffer to repay that debt. */
+  clearDebt: boolean;
   events: Partial<Record<EventId, EventValues>>;
 };
 
-export const NO_TRIAL: Trial = { spend: 0, earn: 0, invest: 0, investCash: false, events: {} };
+export const NO_TRIAL: Trial = {
+  spend: 0,
+  earn: 0,
+  invest: 0,
+  investCash: false,
+  payDebt: 0,
+  clearDebt: false,
+  events: {},
+};
 
 export const isEmpty = (t: Trial) =>
   !t.spend &&
   !t.earn &&
   !t.invest &&
   !t.investCash &&
+  !t.payDebt &&
+  !t.clearDebt &&
   t.retireAt === undefined &&
   !Object.keys(t.events).length;
 
@@ -51,38 +72,61 @@ const perMonth = (f: Flow) => (f.frequency === 'yearly' ? f.amount / 12 : f.amou
 const isEveryday = (f: Flow, months: number) =>
   f.frequency === 'monthly' && !f.fixed && f.toAge === undefined && runsNow(f, months);
 
-/** What the plan says about this month, which decides what can be changed. */
+/** What the plan says about now and the coming year, which decides what can be changed. */
 export function facts(plan: Plan) {
   const months = monthsBetween(plan.birthDate, plan.asOf);
-  const beforeRetirement = months < plan.retirementAge * 12;
-  const pay = beforeRetirement
-    ? sum(plan.incomes.filter((i) => i.kind === 'employment' && runsNow(i, months)).map(perMonth))
-    : 0;
+  const age = Math.floor(months / 12);
+  const retired = months >= plan.retirementAge * 12;
+  const pay = retired
+    ? 0
+    : sum(plan.incomes.filter((i) => i.kind === 'employment' && runsNow(i, months)).map(perMonth));
+  const jobAhead = plan.incomes.some(
+    (i) =>
+      i.kind === 'employment' &&
+      i.frequency !== 'once' &&
+      (i.fromAge ?? 0) * 12 > months &&
+      i.fromAge! < plan.retirementAge,
+  );
+  // The engine's own first year, so these are the same amounts as in the result.
+  const near = { ...plan, planningAge: age + 2 };
+  const points = projectPlan(near);
+  const year = points.slice(1, 13);
+  const average = (of: (p: (typeof year)[number]) => number) =>
+    sum(year.map((p) => of(p) / p.index)) / year.length;
+  const out = average((p) => p.expenses - p.oneOffExpenses + p.debtPayments);
+  const saving = average((p) => p.plannedContributions);
   const otherIncome = sum(
     plan.incomes.filter((i) => i.kind !== 'employment' && runsNow(i, months)).map(perMonth),
   );
-  const out =
-    sum(plan.expenses.filter((e) => runsNow(e, months)).map(perMonth)) +
-    sum(plan.debts.filter((d) => d.startAge === undefined).map((d) => d.payment));
-  const saving = sum(
-    plan.investments
-      .filter(
-        (i) =>
-          (i.contributeFromAge ?? 0) * 12 <= months &&
-          (i.contributeToAge ?? plan.retirementAge) * 12 > months,
-      )
-      .map((i) => i.contribution),
-  );
+  const stopsSoon = pay > 0 && plan.retirementAge * 12 - months < 12;
+  const margin = summarize(near, points).monthlyMargin;
+  const spareCash = floorTo(plan.cash - plan.bufferTarget * out, 100);
+  const costliest = plan.debts
+    .filter((d) => d.startAge === undefined && d.balance > 0 && d.rate > 0)
+    .sort((a, b) => b.rate - a.rate)[0] as Debt | undefined;
   return {
-    age: Math.floor(months / 12),
+    age,
+    retired,
     working: pay > 0,
+    /** Of working age without pay, now or planned: a job changes more than any saving can. */
+    betweenJobs: !retired && pay === 0 && !jobAhead,
+    jobAhead,
     pay,
+    otherIncome,
+    /** Pay ends within the coming year, so that year's average says nothing about today. */
+    stopsSoon,
+    /** What today's income leaves uncovered each month; 0 when it covers everything. */
+    deficit: Math.max(0, stopsSoon ? out - pay - otherIncome : -margin),
     everyday: sum(plan.expenses.filter((e) => isEveryday(e, months)).map((e) => e.amount)),
+    out,
     saving,
     /** Left each month after planned saving. */
-    room: pay + otherIncome - out - saving,
+    room: margin - saving,
     /** Cash beyond the safety buffer. */
-    spareCash: floorTo(plan.cash - plan.bufferTarget * out, 100),
+    spareCash,
+    costliest,
+    /** How much of the costliest debt that cash could repay today. */
+    clearable: costliest ? Math.min(costliest.balance, spareCash) : 0,
   };
 }
 
@@ -355,22 +399,62 @@ export function eventValues(params: Param[], values: EventValues = {}): EventVal
   );
 }
 
+/** A state pension is built up over a career; this is one year of a 40-year one. */
+export const PENSION_LOSS_PER_YEAR = 0.025;
+
 export function leverLimits(plan: Plan, trial: Trial) {
   const f = facts(plan);
-  const later = f.working && f.age + 1 <= LIMITS.retirement.max;
+  const earns = f.working || f.jobAhead || (f.betweenJobs && trial.earn > 0);
+  const free = earns ? floorTo(f.room - trial.spend + trial.earn, 10) : 0;
+  // The same cash cannot both repay a debt and be invested.
+  const idle = f.spareCash - (trial.clearDebt && f.clearable >= 100 ? f.clearable : 0);
+  const payDebt = f.costliest ? Math.min(free, Math.ceil(f.costliest.balance / 10) * 10) : 0;
   return {
     spend: floorTo(f.everyday / 2, 10),
-    earn: 1000,
-    /** Only money that is really left over can be invested. */
-    invest: f.working ? floorTo(f.room - trial.spend + trial.earn, 10) : 0,
-    retire: later
-      ? {
-          min: Math.min(plan.retirementAge, Math.max(f.age + 1, plan.retirementAge - 10, 40)),
-          max: Math.max(75, plan.retirementAge),
-        }
-      : null,
-    cash: f.spareCash >= 1000 ? f.spareCash : 0,
+    earn: f.betweenJobs ? { max: 4000, step: 50 } : { max: 1000, step: 10 },
+    /** Only money that is really left over can be invested or repaid. */
+    payDebt,
+    invest: floorTo(free - Math.min(trial.payDebt, payDebt), 10),
+    retire:
+      earns && f.age + 1 <= LIMITS.retirement.max
+        ? {
+            min: Math.min(plan.retirementAge, Math.max(f.age + 1, plan.retirementAge - 10, 40)),
+            max: Math.max(75, plan.retirementAge),
+          }
+        : null,
+    clearDebt: f.clearable >= 100 ? f.clearable : 0,
+    cash: idle >= 1000 ? idle : 0,
   };
+}
+
+/** Stopping early means fewer years of contributions for a pension that has not started. */
+function stopWorkingAt(plan: Plan, age: number): Plan {
+  const lost = Math.max(0, plan.retirementAge - age) * PENSION_LOSS_PER_YEAR;
+  const now = monthsBetween(plan.birthDate, plan.asOf);
+  return {
+    ...plan,
+    retirementAge: age,
+    incomes: plan.incomes.map((i) =>
+      lost > 0 && i.kind === 'pension' && (i.fromAge ?? 0) * 12 > now
+        ? { ...i, amount: cents(i.amount * (1 - lost)) }
+        : i,
+    ),
+  };
+}
+
+/** Repays part of the costliest debt from cash and raises its payment. */
+function repay(plan: Plan, debt: Debt, lump: number, extra: number): Plan {
+  const debts = plan.debts
+    .map((d) =>
+      d.id === debt.id ? { ...d, balance: cents(d.balance - lump), payment: d.payment + extra } : d,
+    )
+    .filter((d) => d.balance > 0);
+  const next = { ...plan, cash: plan.cash - lump, debts };
+  if (plan.home?.debtId && !debts.some((d) => d.id === plan.home!.debtId)) {
+    next.home = { ...plan.home };
+    delete next.home.debtId;
+  }
+  return next;
 }
 
 export function applyEvents(plan: Plan, trial: Trial): Plan {
@@ -387,7 +471,7 @@ function applyLevers(plan: Plan, trial: Trial): Plan {
   const limits = leverLimits(plan, trial);
   let next = changeSpending(plan, clamp(trial.spend, -limits.spend, limits.spend));
   if (trial.retireAt !== undefined && limits.retire) {
-    next = { ...next, retirementAge: clamp(trial.retireAt, limits.retire.min, limits.retire.max) };
+    next = stopWorkingAt(next, clamp(trial.retireAt, limits.retire.min, limits.retire.max));
   }
   if (trial.earn > 0) {
     next = {
@@ -396,15 +480,18 @@ function applyLevers(plan: Plan, trial: Trial): Plan {
         ...next.incomes,
         {
           id: `${PREFIX}earn`,
-          label: 'Extra income',
+          label: f.betweenJobs ? 'Pay from a new job' : 'Extra income',
           amount: trial.earn,
           frequency: 'monthly',
-          kind: f.working ? 'employment' : 'other',
+          kind: f.retired ? 'other' : 'employment',
         },
       ],
     };
   }
   const invest = clamp(trial.invest, 0, limits.invest);
+  const cleared = trial.clearDebt ? limits.clearDebt : 0;
+  const extra = clamp(trial.payDebt, 0, limits.payDebt);
+  if (f.costliest && (cleared > 0 || extra > 0)) next = repay(next, f.costliest, cleared, extra);
   const lump = trial.investCash ? limits.cash : 0;
   if (invest > 0 || lump > 0) {
     next = {
@@ -449,32 +536,41 @@ export function settle(plan: Plan): Plan {
   return linked ? { ...next, home: { ...plan.home!, debtId: linked } } : next;
 }
 
-/** The levers of a trial in words: "invest €300 more a month and spend €80 less". */
+/** The levers of a trial in words: "invest €300 more a month and spend €80 less a month". */
 export function describeLevers(t: Partial<Trial>, plan: Plan): string {
+  const f = facts(plan);
   const parts = [
     t.investCash && 'invest the cash above your buffer',
+    t.clearDebt && f.costliest && `repay “${f.costliest.label}” from savings`,
+    t.payDebt && f.costliest && `pay ${money(t.payDebt)} more a month on “${f.costliest.label}”`,
     t.invest && `invest ${money(t.invest)} more a month`,
     t.spend && `spend ${money(Math.abs(t.spend))} ${t.spend < 0 ? 'less' : 'more'} a month`,
-    t.earn && `bring in ${money(t.earn)} more a month`,
+    t.earn &&
+      (f.betweenJobs
+        ? `earn ${money(t.earn)} a month in a job`
+        : `bring in ${money(t.earn)} more a month`),
     t.retireAt !== undefined &&
       (t.retireAt >= plan.retirementAge
         ? `work until ${t.retireAt}`
         : `stop working at ${t.retireAt}`),
   ].filter((p): p is string => typeof p === 'string');
-  const text = parts.join(' and ');
+  const last = parts.pop() ?? '';
+  const text = parts.length ? `${parts.join(', ')} and ${last}` : last;
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 export type Goal = 'expected' | 'cautious' | 'room';
 export type Way = {
-  id: 'mix' | 'spend' | 'retire' | 'earn' | 'invest' | 'cash';
+  id: 'mix' | 'spend' | 'retire' | 'earn' | 'invest' | 'cash' | 'together';
   levers: Partial<Trial>;
   title: string;
+  /** What the calculation takes into account and nobody should overlook. */
+  note?: string;
   /** Age in months when it still falls short in the case aimed at; null when it holds. */
   shortAt: number | null;
 };
 
-const shortAt = (plan: Plan, cautious: boolean): number | null => {
+export const shortAt = (plan: Plan, cautious: boolean): number | null => {
   const month = projectPlan(cautious ? cautiousPlan(plan) : plan).find((p) => p.cash < -0.005);
   return month ? month.ageMonths - 1 : null;
 };
@@ -494,11 +590,20 @@ function smallest(max: number, step: number, works: (n: number) => boolean): num
 /** Nobody can cut a budget by half: suggestions stop well before the slider does. */
 const REALISTIC = { cut: 0.3, mixedCut: 0.12, earn: 500, workUntil: 75 };
 
-/** The gentlest way that is enough. Never investing a lump sum: that is not a small step. */
-export function gentlest(ways: Way[]): Way | undefined {
-  const order: Way['id'][] = ['mix', 'spend', 'earn', 'invest', 'retire'];
-  return order.flatMap((id) => ways.filter((w) => w.id === id && w.shortAt === null))[0];
+/**
+ * The gentlest way that is enough. A deep cut comes late, because many budgets have no
+ * room for one, and investing a lump sum never comes: that is not a small step.
+ */
+export function gentlest(ways: Way[], everyday: number): Way | undefined {
+  const deep = (w: Way) => w.id === 'spend' && -(w.levers.spend ?? 0) > everyday * 0.15;
+  const enough = ways.filter((w) => w.shortAt === null && w.id !== 'cash');
+  const order: Way['id'][] = ['mix', 'spend', 'earn', 'invest', 'retire', 'together'];
+  const sorted = order.flatMap((id) => enough.filter((w) => w.id === id));
+  return sorted.find((w) => !deep(w) && w.id !== 'together') ?? sorted.find(deep) ?? sorted[0];
 }
+
+/** Money needed within ten years is too soon to suggest investing it. */
+export const INVESTING_YEARS = 10;
 
 /**
  * Ways to reach the goal: first that the plan holds as expected, then also in the
@@ -535,14 +640,19 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
     if (limits.retire) {
       let age = plan.retirementAge;
       while (age - 1 >= limits.retire.min && holds({ retireAt: age - 1 })) age--;
-      if (age < plan.retirementAge) ways.push(way('retire', { retireAt: age }));
+      if (age < plan.retirementAge)
+        ways.push({
+          ...way('retire', { retireAt: age }),
+          note: `Counts a state pension about ${percent((plan.retirementAge - age) * PENSION_LOSS_PER_YEAR)} lower`,
+        });
     }
     return { goal, ways };
   }
 
+  const longEnough = plan.retirementAge - f.age >= INVESTING_YEARS;
   const mix = findMix();
   if (mix) ways.push(way('mix', mix));
-  if (limits.invest >= 10) {
+  if (limits.invest >= 10 && longEnough) {
     ways.push(
       way('invest', {
         invest: smallest(limits.invest, 10, (n) => holds({ invest: n })) ?? limits.invest,
@@ -560,15 +670,33 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
     while (age < REALISTIC.workUntil && !holds({ retireAt: age })) age++;
     ways.push(way('retire', { retireAt: age }));
   }
-  ways.push(
-    way('earn', {
-      earn: smallest(REALISTIC.earn, 10, (n) => holds({ earn: n })) ?? REALISTIC.earn,
-    }),
-  );
+  const { max: maxEarn, step } = limits.earn;
+  const earn = f.betweenJobs ? maxEarn : REALISTIC.earn;
+  ways.push(way('earn', { earn: smallest(earn, step, (n) => holds({ earn: n })) ?? earn }));
   // Last, and only with years of work ahead: a large sum can fall just when it is needed.
-  if (limits.cash && f.working) ways.push(way('cash', { investCash: true }));
+  if (limits.cash && f.working && longEnough) ways.push(way('cash', { investCash: true }));
+  if (!ways.some((w) => w.shortAt === null)) ways.unshift(together());
   const start = result({});
   return { goal, ways: ways.filter((w) => w.shortAt === null || w.shortAt > (start ?? 0) + 11) };
+
+  /** Several larger changes at once: the smallest share of the limits that is enough. */
+  function together(): Way {
+    const levers = (tenths: number): Partial<Trial> => {
+      const cut = floorTo((maxCut * tenths) / 10, 10);
+      const more = Math.ceil((earn * tenths) / 10 / step) * step;
+      const years = Math.ceil(((REALISTIC.workUntil - plan.retirementAge) * tenths) / 10);
+      const free = f.retired || !longEnough ? 0 : floorTo((f.room + cut + more) * 0.6, 50);
+      return {
+        ...(free ? { invest: free } : {}),
+        ...(cut ? { spend: -cut } : {}),
+        earn: more,
+        ...(!f.retired && years > 0 ? { retireAt: plan.retirementAge + years } : {}),
+      };
+    };
+    let tenths = 1;
+    while (tenths < 10 && !holds(levers(tenths))) tenths++;
+    return way('together', levers(tenths));
+  }
 
   /** A little of each: part of what is left goes to investing, then the smallest cut. */
   function findMix(): Partial<Trial> | null {
@@ -576,7 +704,7 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
     const gentle = floorTo(f.everyday * REALISTIC.mixedCut, 10);
     for (let later = 0; later <= 4; later++) {
       const levers = (cut: number): Partial<Trial> => {
-        const invest = floorTo((f.room + cut) * 0.6, 50);
+        const invest = longEnough ? floorTo((f.room + cut) * 0.6, 50) : 0;
         return {
           ...(invest ? { invest } : {}),
           ...(cut ? { spend: -cut } : {}),

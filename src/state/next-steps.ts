@@ -1,6 +1,15 @@
 import { monthsBetween, outlook, type Evaluation, type Plan } from '../engine';
-import { duration, money, monthName, percent } from '../ui/format';
-import { NO_TRIAL, facts, findWays, gentlest, type Trial } from './trial';
+import { duration, money, monthName, percent, years } from '../ui/format';
+import {
+  shortAt as shortAtAge,
+  applyTrial,
+  NO_TRIAL,
+  facts,
+  findWays,
+  gentlest,
+  leverLimits,
+  type Trial,
+} from './trial';
 
 /**
  * What deserves attention, most urgent first (ADR-0005). A monthly deficit comes
@@ -12,6 +21,9 @@ export type NextStep = {
   text: string;
   action: { label: string; to: string; trial?: Trial };
 };
+
+const floor10 = (n: number) => Math.max(0, Math.floor(n / 10) * 10);
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 
 /** Debt above this rate costs more than careful investing can be expected to bring. */
 export const EXPENSIVE = 0.08;
@@ -46,7 +58,7 @@ export function nextSteps(plan: Plan, evaluation: Evaluation, today: string): Ne
     return steps;
   }
 
-  const deficit = -results.monthlyMargin;
+  const { deficit } = f;
   if (f.working && deficit >= 1) {
     const cut = Math.ceil(deficit / 10) * 10;
     steps.push({
@@ -57,13 +69,46 @@ export function nextSteps(plan: Plan, evaluation: Evaluation, today: string): Ne
     });
   }
 
-  const buffer = results.bufferMonths;
-  const firstYear = evaluation.expected.points.slice(1, 13);
-  const outgoings =
-    firstYear.reduce((s, p) => s + (p.expenses - p.oneOffExpenses + p.debtPayments) / p.index, 0) /
-    Math.max(1, firstYear.length);
+  const { ways } = state === 'holds' ? { ways: [] } : findWays(plan);
+  const best = gentlest(ways, f.everyday);
+  const shortAt = results.shortfalls[0]?.startAgeMonths;
+  const lastFor = shortAt === undefined ? null : shortAt - results.ageMonths;
+  if (f.betweenJobs && deficit >= 1) {
+    const job = ways.find((w) => w.id === 'earn' && w.shortAt === null);
+    const cover = Math.min(4000, Math.ceil(f.out / 50) * 50);
+    const whole = job?.levers.earn ?? 0;
+    // A benefit usually ends with a job, so what both would do together is no promise.
+    const promise = whole > cover && f.otherIncome === 0;
+    steps.push({
+      id: 'work',
+      title:
+        lastFor === null
+          ? `You use ${money(deficit)} of savings a month`
+          : `Your savings last ${lastFor < 1 ? 'less than a month' : `about ${duration(lastFor)}`}`,
+      text:
+        'You have no pay now. Check which benefits you can claim and add them as income. ' +
+        `A job that pays about ${money(cover)} a month after tax would cover your spending` +
+        (promise ? `, and about ${money(whole)} would carry you to ${plan.planningAge}.` : '.'),
+      action: whatIf('See what a job changes', { earn: cover }),
+    });
+  }
+  // With savings for years to come, living on them is the plan and not a problem.
+  const pensionAhead = plan.incomes.some(
+    (i) => i.kind === 'pension' && (i.fromAge ?? 0) * 12 > results.ageMonths,
+  );
+  if (f.retired && !pensionAhead && deficit >= 1 && lastFor !== null && lastFor < 60) {
+    steps.push({
+      id: 'claim',
+      title: `You use ${money(deficit)} of savings a month`,
+      text: `They last ${lastFor < 1 ? 'less than a month' : `about ${duration(lastFor)}`}. First check whether you can claim a top-up for a low pension, or help with rent and heating.`,
+      action: whatIf('See what extra income changes', {
+        earn: Math.min(1000, Math.ceil(deficit / 10) * 10),
+      }),
+    });
+  }
+
   const bufferStep = (months: number): NextStep => {
-    const missing = Math.ceil((outgoings * months - plan.cash) / 10) * 10;
+    const missing = Math.ceil((f.out * months - plan.cash) / 10) * 10;
     const wait = f.room >= 10 ? Math.ceil(missing / f.room) : null;
     return {
       id: 'buffer',
@@ -76,24 +121,48 @@ export function nextSteps(plan: Plan, evaluation: Evaluation, today: string): Ne
       action: whatIf('See how to free up money'),
     };
   };
+  // Someone who lives on savings cannot fill a buffer at the same time.
+  const buffer =
+    (f.working && !f.stopsSoon) || results.monthlyMargin > -1 ? results.bufferMonths : null;
   if (buffer !== null && buffer < 1) steps.push(bufferStep(1));
 
-  const costly = plan.debts
-    .filter((d) => d.startAge === undefined && d.rate >= EXPENSIVE)
-    .sort((a, b) => b.rate - a.rate)[0];
-  if (costly) {
-    steps.push({
-      id: 'debt',
-      title: `Pay off “${costly.label}” early`,
-      text: `It costs ${percent(costly.rate)} a year, about ${money((costly.balance * costly.rate) / 12)} a month in interest now. Try a higher payment.`,
-      action: { label: 'Change the payment', to: `/plan/debts/${encodeURIComponent(costly.id)}` },
-    });
+  const costly = f.costliest;
+  if (costly && costly.rate >= EXPENSIVE) {
+    const cost = `It costs ${percent(costly.rate)} a year, about ${money((costly.balance * costly.rate) / 12)} a month in interest now.`;
+    const extra = floor10(Math.min(f.room, costly.balance));
+    const { clearDebt } = leverLimits(plan, NO_TRIAL);
+    // Cash is worth more than saved interest to someone who is about to run out of it.
+    const start = lastFor === null ? Infinity : results.ageMonths + lastFor;
+    const helps = (levers: Partial<Trial>) =>
+      (shortAtAge(applyTrial(plan, { ...NO_TRIAL, ...levers }), false) ?? Infinity) >= start;
+    if (clearDebt > 0 && helps({ clearDebt: true })) {
+      steps.push({
+        id: 'debt',
+        title: `Repay ${clearDebt >= costly.balance ? '' : `${money(clearDebt)} of `}“${costly.label}” from savings`,
+        text: `${cost} Your cash earns ${percent(plan.cashRate)}, and you would keep your ${plan.bufferTarget}-month buffer. Ask first whether early repayment has a fee.`,
+        action: whatIf('Try it out', { clearDebt: true }),
+      });
+    } else if (f.working && extra >= 10 && helps({ payDebt: extra })) {
+      steps.push({
+        id: 'debt',
+        title: `Pay more on “${costly.label}”`,
+        text: `${cost} You have ${money(extra)} left each month that could go to it. Ask first whether early repayment has a fee.`,
+        action: whatIf('Try it out', { payDebt: extra }),
+      });
+    } else {
+      steps.push({
+        id: 'debt',
+        title: `Make “${costly.label}” cheaper`,
+        text: `${cost} Paying it off faster would leave you short of cash, so ask for a lower rate or free debt advice.`,
+        action: { label: 'See this debt', to: `/plan/debts/${encodeURIComponent(costly.id)}` },
+      });
+    }
   }
   if (buffer !== null && buffer >= 1 && buffer < plan.bufferTarget) {
     steps.push(bufferStep(plan.bufferTarget));
   }
 
-  if (!plan.incomes.some((i) => i.kind === 'pension' && i.amount > 0)) {
+  if (state !== 'holds' && !plan.incomes.some((i) => i.kind === 'pension' && i.amount > 0)) {
     steps.push({
       id: 'pension',
       title: 'Find out your state pension',
@@ -103,18 +172,24 @@ export function nextSteps(plan: Plan, evaluation: Evaluation, today: string): Ne
   }
 
   if (state === 'short' || state === 'nearly' || state === 'tight') {
-    const best = gentlest(findWays(plan).ways);
     const goal =
       state === 'tight'
         ? `Then it also lasts to ${plan.planningAge} in the cautious case.`
         : `Then money lasts to ${plan.planningAge} if things go as expected.`;
+    // Said as a fact beside the suggestion, not as the suggestion.
+    const idle = ways.some((w) => w.id === 'cash' && w.shortAt === null)
+      ? ` Also good to know: ${money(f.spareCash)} above your buffer sits in cash at ${percent(plan.cashRate)}, which buys less each year as prices rise.`
+      : '';
+    const most = ways.find((w) => w.id === 'together');
     steps.push({
       id: 'gap',
       title: state === 'tight' ? 'Make it safer' : 'Close the gap',
       text: best
-        ? `One way: ${best.title.charAt(0).toLowerCase()}${best.title.slice(1)}. ${goal}`
-        : 'No single change is enough, but several together can be. See what each one does.',
-      action: best ? whatIf('Try this', best.levers) : whatIf('See what helps'),
+        ? `${best.id === 'together' ? 'No single change is enough, but together they are' : 'One way'}: ${lower(best.title)}. ${goal}${idle}`
+        : most?.shortAt
+          ? `Even large changes together last only until ${years(most.shortAt)}. Every step still helps: see what each one does.`
+          : 'Changes like spending less do not close this gap alone. Look for income you have not entered, such as benefits, a pension or a partner’s share.',
+      action: best ? whatIf('Try this', best.levers) : whatIf('See what helps', most?.levers),
     });
   } else {
     steps.push({

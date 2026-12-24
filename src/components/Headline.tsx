@@ -7,7 +7,8 @@ import {
   TriangleAlert,
 } from 'lucide-react';
 import { outlook, type Evaluation, type Outlook, type Plan } from '../engine';
-import { useStore, type CheckIn } from '../state/store';
+import { useStore } from '../state/store';
+import type { CheckIn } from '../state/validate';
 import { duration, money, monthName, roughMoney, years } from '../ui/format';
 import { Card } from '../ui/kit';
 import { LifeBar } from './LifeBar';
