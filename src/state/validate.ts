@@ -193,3 +193,53 @@ export function readCheckIns(raw: unknown): CheckIn[] {
   });
 }
 export const MAX_CHECK_INS = 60;
+
+const DECISIONS = [
+  'buffer',
+  'spend',
+  'earn',
+  'job',
+  'invest',
+  'cash',
+  'retire',
+  'debt',
+  'clear',
+  'ask',
+  'pension',
+] as const;
+
+export type Decision = {
+  kind: (typeof DECISIONS)[number];
+  /** Euros, or an age for `retire`. */
+  amount: number;
+  /** `YYYY-MM` it was decided. */
+  since: string;
+  done: boolean;
+  /** The entry of the plan it is about. */
+  ref?: string;
+  label?: string;
+  /** The age to stop working before it was changed. */
+  before?: number;
+};
+
+export function readDecisions(raw: unknown): Decision[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.slice(-50).flatMap((d): Decision[] => {
+    if (!isRecord(d)) return [];
+    const kind = DECISIONS.find((k) => k === d['kind']);
+    const size = num(d['amount'], 0, LIMITS.amount);
+    if (!kind || size === undefined) return [];
+    if (typeof d['since'] !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(d['since'])) return [];
+    return [
+      compact({
+        kind,
+        amount: size,
+        since: d['since'],
+        done: d['done'] === true,
+        ref: typeof d['ref'] === 'string' ? d['ref'].slice(0, LIMITS.label) : undefined,
+        label: typeof d['label'] === 'string' ? d['label'].slice(0, LIMITS.label) : undefined,
+        before: num(d['before'], LIMITS.retirement.min, LIMITS.retirement.max),
+      }),
+    ];
+  });
+}

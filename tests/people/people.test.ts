@@ -41,7 +41,7 @@ describe.each(PEOPLE)('$who', ({ plan, first }) => {
 
   it('is never pushed towards something that does not fit', () => {
     for (const { action, id } of steps) {
-      const t = action.trial;
+      const t = action?.trial;
       if (!t) continue;
       expect(t.investCash).toBe(false);
       if (f.retired) expect([t.invest, t.retireAt]).toEqual([0, undefined]);
@@ -53,7 +53,7 @@ describe.each(PEOPLE)('$who', ({ plan, first }) => {
         );
         expect(mild).toEqual([]);
       }
-      if (id === 'gap') expect(-t.spend).toBeLessThanOrEqual(f.everyday * 0.3);
+      if (id === 'gap') expect(-t.spend).toBeLessThanOrEqual(f.everyday * 0.2);
       if (!f.working && !f.betweenJobs) expect(t.payDebt).toBe(0);
       const limits = leverLimits(plan, t);
       expect(t.earn).toBeLessThanOrEqual(limits.earn.max);
@@ -65,7 +65,7 @@ describe.each(PEOPLE)('$who', ({ plan, first }) => {
   it('does not run out of money sooner by following a step', () => {
     const start = evaluation.expected.results.shortfalls[0]?.startAgeMonths ?? Infinity;
     for (const { action, id } of steps) {
-      if (!action.trial) continue;
+      if (!action?.trial) continue;
       const after = evaluate(applyTrial(plan, action.trial)).expected.results.shortfalls[0];
       expect(after?.startAgeMonths ?? Infinity, id).toBeGreaterThanOrEqual(start);
     }
@@ -84,7 +84,7 @@ describe.each(PEOPLE)('$who', ({ plan, first }) => {
     }
     const gap = steps.find((s) => s.id === 'gap');
     if (gap && /Then (it|money)/.test(gap.text)) {
-      expect(holds(plan, gap.action.trial!, state === 'tight')).toBe(true);
+      expect(holds(plan, gap.action!.trial!, state === 'tight')).toBe(true);
     }
     const work = steps.find((s) => s.id === 'work');
     const carries = /about €([\d,]+) would carry/.exec(work?.text ?? '');

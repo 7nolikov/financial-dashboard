@@ -22,7 +22,7 @@ export const STEPS: Step[] = [
   },
   {
     title: 'What do you spend each month?',
-    help: 'Everything: housing, food, bills, loan payments, fun.',
+    help: 'Everything: housing, food, bills, loan payments, fun. Leave out money you save.',
     fields: [{ name: 'spending', label: 'Monthly spending', type: 'money' }],
   },
   {

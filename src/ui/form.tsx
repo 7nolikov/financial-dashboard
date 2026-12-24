@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { isVisible, readDraft, type Draft, type Errors, type Field, type Values } from './draft';
-import { Button } from './kit';
+import { Button, Details } from './kit';
 
 const inputClass = (error?: string) =>
   `block min-h-[52px] w-full rounded-xl border bg-card px-4 text-base ${error ? 'border-short' : 'border-[#83958e]'}`;
@@ -144,6 +144,8 @@ export function Form({
   const [draft, setDraft] = useState<Draft>(() => unsaved.get(id) ?? initial);
   const [errors, setErrors] = useState<Errors>({});
   const [showRestored, setShowRestored] = useState(restored);
+  // Decided once: folding up while someone types would hide their own words.
+  const [moreOpen] = useState(() => fields.some((f) => f.more && draft[f.name]));
   const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
@@ -170,6 +172,21 @@ export function Form({
     onSave(values, draft);
   };
 
+  const folded = (f: Field) => (typeof f.more === 'function' ? f.more(draft) : f.more === true);
+  const visible = fields.filter((f) => isVisible(f, draft));
+  const extra = visible.filter(folded);
+  const row = (f: Field) => (
+    <Fragment key={f.name}>
+      {f.heading && <h2 className="pt-2 text-lg font-bold tracking-tight">{f.heading}</h2>}
+      <FieldRow
+        field={f}
+        value={draft[f.name]}
+        error={errors[f.name]}
+        onChange={(v) => change(f.name, v)}
+      />
+    </Fragment>
+  );
+
   return (
     <form ref={form} onSubmit={submit} noValidate className="space-y-5">
       {showRestored && (
@@ -188,19 +205,12 @@ export function Form({
           </button>
         </p>
       )}
-      {fields
-        .filter((f) => isVisible(f, draft))
-        .map((f) => (
-          <Fragment key={f.name}>
-            {f.heading && <h2 className="pt-2 text-lg font-bold tracking-tight">{f.heading}</h2>}
-            <FieldRow
-              field={f}
-              value={draft[f.name]}
-              error={errors[f.name]}
-              onChange={(v) => change(f.name, v)}
-            />
-          </Fragment>
-        ))}
+      {visible.filter((f) => !folded(f)).map(row)}
+      {extra.length > 0 && (
+        <Details title="More options" open={moreOpen || extra.some((f) => errors[f.name])}>
+          <div className="space-y-5 pt-1">{extra.map(row)}</div>
+        </Details>
+      )}
       {/* In view on long forms, but out of the way when a keyboard leaves little room. */}
       <div className="z-10 -mx-4 bg-background px-4 py-3 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:bottom-0">
         <Button type="submit" className="w-full">

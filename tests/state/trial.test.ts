@@ -229,7 +229,7 @@ describe('life events', () => {
         const f = facts(base);
         if (!e.offered(base, f)) continue;
         const values = eventValues(e.params(base, f));
-        const saved = settle(run(e.id, values, base));
+        const saved = settle(run(e.id, values, base)).plan;
         expect(readPlan(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
         expect(JSON.stringify(saved)).not.toContain('whatif-');
       }
@@ -272,7 +272,7 @@ describe('next steps', () => {
     expect(ids(p)).toEqual(['deficit', 'buffer', 'debt', 'pension', 'gap']);
     const [first] = nextSteps(p, evaluate(p), '2026-01');
     expect(first!.title).toBe('Stop losing €150 a month');
-    expect(first!.action.trial!.spend).toBe(-150);
+    expect(first!.action!.trial!.spend).toBe(-150);
   });
 
   it('does not tell a pensioner that living on savings is a deficit', () => {
@@ -294,7 +294,7 @@ describe('next steps', () => {
       expenses: [expense(1500)],
     });
     const step = nextSteps(p, evaluate(p), '2026-01')[0]!;
-    expect(step.action.trial).toMatchObject({ spend: -20, investCash: false });
+    expect(step.action!.trial).toMatchObject({ spend: -20, investCash: false });
     expect(findWays(p).ways.map((w) => w.id)).not.toContain('cash');
   });
 
@@ -302,7 +302,7 @@ describe('next steps', () => {
     const plans = [...EXAMPLES.map((e) => e.build('2026-01')), typical({ cash: 90_000 })];
     for (const p of plans) {
       for (const s of nextSteps(p, evaluate(p), '2026-01')) {
-        expect(s.action.trial?.investCash ?? false).toBe(false);
+        expect(s.action!.trial?.investCash ?? false).toBe(false);
       }
     }
   });

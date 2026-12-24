@@ -1,7 +1,15 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import v1 from '../tests/state/v1-fixture.json' with { type: 'json' };
-import { expectNoSidewaysScroll, isPhone, openTab, savedPlan, startPlan } from './helpers';
+import {
+  expectNoSidewaysScroll,
+  isPhone,
+  openDetails,
+  openTab,
+  savedPlan,
+  startPlan,
+} from './helpers';
 
 const seed = (page: Page, content: string) =>
   page.addInitScript((c) => {
@@ -68,8 +76,10 @@ test('five answers give a result that fits the first screen (M2, M3)', async ({ 
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   await startPlan(page);
   await expect(page.getByTestId('money-lasts')).toBeInViewport({ ratio: 1 });
-  await expect(page.getByText('This is a rough estimate.')).toBeVisible();
-  await expect(page.getByText('No state pension is entered, so it counts as 0.')).toBeVisible();
+  // The missing number is named as the reason, instead of a verdict about the person.
+  await expect(page.getByText('Pension missing')).toBeVisible();
+  await expect(page.getByText('Falls short')).toHaveCount(0);
+  await expect(page.getByText(/With €1,000 a month from 67, for example/)).toBeVisible();
   // Safari reports and skips this viewport setting, which is meant for Android keyboards.
   expect(errors.filter((e) => !e.includes('"interactive-widget" not recognized'))).toEqual([]);
 });
@@ -88,6 +98,7 @@ test('hand-checked result: €120,000 covers a €500 gap for 20 years (R8)', as
   await page.getByRole('button', { name: 'Save' }).click();
   await page.goto('./#/');
   await expect(page.getByTestId('money-lasts')).toHaveText('age 87');
+  await openDetails(page, 'Money each month, buffer and debt');
   await expect(page.getByText('From savings each month')).toBeVisible();
   await expect(page.getByText('€500', { exact: true })).toBeVisible();
 });
@@ -131,12 +142,13 @@ test('a what-if shows its effect, changes nothing, and can be kept or undone', a
 
   await page.getByRole('button', { name: /A little of each/ }).click();
   await expect(page.getByTestId('what-if-lasts')).toHaveText('past 95');
+  await openDetails(page, 'What if life changes?');
   await page.getByRole('switch', { name: 'Have a child' }).click();
   await expect(page.getByTestId('what-if-lasts')).not.toHaveText('past 95');
   expect(await savedPlan(page)).toEqual(before);
 
   await page.getByRole('switch', { name: 'Have a child' }).click();
-  await page.getByRole('button', { name: 'Put them in my plan' }).click();
+  await page.getByRole('button', { name: 'Keep in my plan' }).click();
   await expect(page.getByTestId('money-lasts')).toHaveText('past age 95');
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByTestId('money-lasts')).toHaveText('age 78');
@@ -386,6 +398,9 @@ test('the keyboard does not hide the focused field (M6)', async ({ page }) => {
   const { width, height } = page.viewportSize()!;
   for (const screen of ['#/plan/incomes/new', '#/plan/debts/new', '#/plan/home', '#/start/5']) {
     await page.goto(`./${screen}`);
+    await expect(page.locator('form')).toBeVisible();
+    const more = page.locator('form details > summary');
+    if (await more.count()) await more.click();
     const fields = page.locator('main, [role=dialog]').last().locator('input, select');
     for (let i = 0; i < (await fields.count()); i++) {
       await page.setViewportSize({ width, height });
@@ -447,6 +462,7 @@ test('chart: buttons, slider and series', async ({ page }) => {
   await page.getByRole('button', { name: '10 years' }).click();
   await page.getByRole('slider', { name: 'Look at age' }).fill('120');
   await expect(page.getByText('Age 50', { exact: true }).first()).toBeVisible();
+  await openDetails(page, 'More lines, dates and a table');
   await page.getByRole('button', { name: 'Net worth' }).click();
   await expect(page.getByRole('button', { name: 'Net worth' })).toHaveAttribute(
     'aria-pressed',
@@ -460,12 +476,15 @@ test('both price modes give the same ages; only amounts differ (C1)', async ({ p
   const gap = page.getByText(/^€[\d,]+ a month$/);
   await expect(page.getByTestId('money-lasts')).toHaveText(/^age \d+$/);
   const age = await page.getByTestId('money-lasts').innerText();
+  await openDetails(page, 'Money each month, buffer and debt');
+  await openDetails(page, 'More lines, dates and a table');
   await expect(gap).toHaveText('€900 a month');
 
   await mode('With inflation').click();
   await expect(page.getByTestId('money-lasts')).toHaveText(age);
   await expect(gap).not.toHaveText('€900 a month');
   await page.reload();
+  await openDetails(page, 'More lines, dates and a table');
   await expect(mode('With inflation')).toHaveAttribute('aria-pressed', 'true');
 });
 
@@ -509,4 +528,164 @@ test('starts offline with the HTTP cache off (D4)', async ({ page, context, brow
   await context.setOffline(true);
   await page.reload();
   await expect(page.getByTestId('money-lasts')).toBeVisible();
+});
+
+test('a decision is kept, ticked off, taken back and asked about later', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'));
+  await startPlan(page, { savings: '500', pension: '1000' });
+  const step = page.getByTestId('next-step');
+  await expect(step).toContainText('more in your buffer');
+  await step.getByRole('button', { name: 'I will save for this' }).click();
+  await expect(step).not.toContainText('more in your buffer');
+  const buffer = page.getByRole('checkbox', { name: /Build a buffer of €1,900/ });
+  await expect(buffer).not.toBeChecked();
+  await expect(page.getByText('€500 so far, about 3 months to go')).toBeVisible();
+  await buffer.check();
+  await expect(page.getByText('All done. Well done!')).toBeVisible();
+  await buffer.uncheck();
+
+  await page.getByRole('button', { name: /^Remove: Build a buffer/ }).click();
+  await expect(step).toContainText('more in your buffer');
+  const removed = page.getByRole('listitem').filter({ hasText: 'Decision removed.' });
+  await removed.getByRole('button', { name: 'Undo' }).click();
+  await expect(buffer).toBeVisible();
+
+  await expectNoSidewaysScroll(page);
+  const { violations } = await new AxeBuilder({ page })
+    // A message that is still fading in has no steady contrast to measure.
+    .exclude('[data-sonner-toaster]')
+    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+    .analyze();
+  expect(violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+
+  await page.clock.setFixedTime(new Date('2027-06-10T12:00:00'));
+  await page.reload();
+  await expect(step).toContainText('Time for a check-in');
+  await step.getByRole('button').click();
+  await expect(page.getByText('Did it work out?')).toBeVisible();
+  await expect(page.getByRole('combobox', { name: /^Build a buffer/ })).toHaveValue('planned');
+  await page.getByLabel('Cash and current accounts').fill('2000');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(buffer).toBeChecked();
+});
+
+test('a change taken into the plan can be taken out again', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  const before = await savedPlan(page);
+  await openTab(page, 'What if');
+  await page.getByRole('slider').first().fill('-100');
+  await page.getByRole('button', { name: 'Keep in my plan' }).click();
+  const remove = page.getByRole('button', { name: 'Remove: Spend €100 less a month' });
+  await expect(remove).toBeVisible();
+  expect(await savedPlan(page)).not.toEqual(before);
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  expect(await savedPlan(page)).toEqual(before);
+});
+
+test('the reminder is a calendar file that says nothing about money owned', async ({ page }) => {
+  await startPlan(page, { savings: '54321' });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: /Remind me to check in/ }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe('money-check-in.ics');
+  const text = readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('RRULE:FREQ=MONTHLY;INTERVAL=6');
+  expect(text).not.toMatch(/54321|2400|1900|#/);
+});
+
+test('on a phone the result stays within three screens (U7)', async ({ page }) => {
+  test.skip(!isPhone(page), 'phone layout');
+  await startPlan(page);
+  await page.getByRole('button', { name: 'Got it' }).click();
+  const screens = await page.evaluate(() => {
+    const main = document.querySelector('main')!;
+    return main.scrollHeight / main.clientHeight;
+  });
+  expect(screens).toBeLessThanOrEqual(3);
+});
+
+test('a plan that rests on a job nobody has yet says so', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'));
+  await startPlan(page, { pay: '0', spending: '1500', savings: '9000', pension: '1200' });
+  await expect(page.getByTestId('money-lasts')).toHaveText('age 41');
+  await expect(page.getByTestId('next-step')).toContainText('Look for benefits and a job');
+  await page.getByRole('button', { name: 'See what a job changes' }).click();
+  await page.getByRole('slider', { name: 'Pay from a new job' }).fill('2500');
+  await expect(page.getByTestId('what-if-lasts')).toHaveText('past 95');
+  await page.getByRole('button', { name: 'Keep in my plan' }).click();
+
+  await expect(page.getByText('If it works out')).toBeVisible();
+  await expect(page.getByTestId('as-things-are')).toContainText('money lasts until 41');
+  await expect(page.getByText('On track')).toHaveCount(0);
+  await expect(page.getByTestId('next-step')).toContainText('Do what you decided');
+
+  await page.getByRole('checkbox', { name: /Find a job/ }).check();
+  await expect(page.getByTestId('as-things-are')).toHaveCount(0);
+});
+
+for (const [answer, typed, spending, listed] of [
+  ['Not yet', undefined, 1800, true],
+  ['Yes, done', undefined, 1800, true],
+  ['I changed my mind', undefined, 1900, false],
+  ['Not yet', '2000', 1900, true],
+  ['Yes, done', '1850', 1850, true],
+] as const) {
+  test(`check-in, spending €100 less: "${answer}"${typed ? `, now ${typed}` : ''}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'phone-chromium', 'the same rules in every browser');
+    await page.clock.setFixedTime(new Date('2026-12-10T12:00:00'));
+    await startPlan(page, { pension: '1000' });
+    await openTab(page, 'What if');
+    await page.getByRole('slider', { name: 'Everyday spending' }).fill('-100');
+    await page.getByRole('button', { name: 'Keep in my plan' }).click();
+    await expect(page.getByTestId('money-lasts')).toBeVisible();
+    await page.clock.setFixedTime(new Date('2027-08-10T12:00:00'));
+    await page.reload();
+    await page.goto('./#/plan/balances');
+    const now = page.getByLabel('Living costs, a month');
+    await expect(now).toHaveValue('1900');
+    await page.getByLabel('Spend €100 less a month').selectOption({ label: answer });
+    if (typed) await now.fill(typed);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect((await savedPlan(page)).expenses[0].amount).toBe(spending);
+    await page.goto('./#/');
+    await expect(page.getByText('Spend €100 less a month')).toHaveCount(listed ? 1 : 0);
+  });
+}
+
+test('a tested job loss shows its effect but never enters the plan', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  const before = await savedPlan(page);
+  await openTab(page, 'What if');
+  await openDetails(page, 'What if life changes?');
+  await page.getByRole('switch', { name: 'Lose my job for a year' }).click();
+  await expect(page.getByRole('button', { name: 'Undo all' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Keep in my plan' })).toHaveCount(0);
+  await page.getByRole('slider', { name: 'Everyday spending' }).fill('-100');
+  await page.getByRole('button', { name: 'Keep in my plan' }).click();
+  await expect(page.getByText(/only a test, so it is left out/)).toBeVisible();
+  const after = await savedPlan(page);
+  expect(after.incomes).toEqual(before.incomes);
+  expect(after.expenses[0].amount).toBe(1800);
+});
+
+test('a form asks for little, and keeps the rest at hand', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  await page.goto('./#/plan/expenses/new');
+  await expect(page.getByLabel('Name')).toBeVisible();
+  await expect(page.getByLabel('Stops at age')).toBeHidden();
+  await page.getByLabel('Name').fill('Course');
+  await page.getByRole('textbox', { name: /^Amount/ }).fill('50');
+  await openDetails(page, 'More options');
+  await page.getByLabel('Stops at age').fill('45');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('link', { name: /Course/ }).click();
+  await expect(page.getByLabel('Stops at age')).toBeVisible();
+  await page.goto('./#/plan/incomes/new-pension');
+  await expect(page.getByRole('dialog', { name: 'Add state pension' })).toBeVisible();
 });

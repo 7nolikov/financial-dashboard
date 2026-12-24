@@ -28,7 +28,6 @@ export function Examples() {
   return (
     <div className="space-y-5">
       <section>
-        <h2 className="mb-2 px-1 text-lg font-bold tracking-tight">Example people</h2>
         <Card className="divide-y divide-border overflow-hidden !p-0">
           {EXAMPLES.map((e) => (
             <button
@@ -72,18 +71,6 @@ export function Examples() {
           . That pension is before tax and used here as if none were due, which is a little
           optimistic. The other amounts are illustrations, not statistics.
         </p>
-      </section>
-      <section>
-        <h2 className="mb-2 px-1 text-lg font-bold tracking-tight">Two cases for every plan</h2>
-        <Card className="space-y-2 text-sm">
-          <p>
-            <strong>Expected:</strong> returns and price rises exactly as entered.
-          </p>
-          <p>
-            <strong>Cautious:</strong> investments earn 2 points less a year and prices rise 1 point
-            faster. This is a stress test we chose, not a probability.
-          </p>
-        </Card>
       </section>
     </div>
   );

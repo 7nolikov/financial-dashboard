@@ -130,6 +130,43 @@ export function facts(plan: Plan) {
   };
 }
 
+/** From when until when this person is paid for work, in months of age; null without work. */
+export function workSpan(plan: Plan): { from: number; to: number } | null {
+  const now = monthsBetween(plan.birthDate, plan.asOf);
+  const jobs = plan.incomes.filter(
+    (i) => i.kind === 'employment' && i.frequency !== 'once' && i.amount > 0,
+  );
+  const from = Math.max(now, Math.min(...jobs.map((i) => (i.fromAge ?? 0) * 12)));
+  const to = Math.min(
+    plan.retirementAge * 12,
+    Math.max(...jobs.map((i) => (i.toAge ?? Infinity) * 12)),
+  );
+  return jobs.length > 0 && to > from ? { from, to } : null;
+}
+
+/** How long repaying takes, and what it costs in interest; null when it never ends. */
+export function payoff(d: Pick<Debt, 'balance' | 'rate' | 'payment'>) {
+  let [owed, months, interest] = [d.balance, 0, 0];
+  while (owed > 0) {
+    if (++months > 1200) return null;
+    const cost = (owed * d.rate) / 12;
+    interest += cost;
+    owed = owed + cost - d.payment;
+  }
+  return { months, interest };
+}
+
+/** Bad luck is worth testing, but nobody decides to have it. */
+const TESTS: EventId[] = ['job', 'care'];
+
+/** The part of a trial that someone can decide on. */
+export function keepable(trial: Trial): { trial: Trial; testsLeftOut: boolean } {
+  const events = { ...trial.events };
+  for (const id of TESTS) delete events[id];
+  const testsLeftOut = TESTS.some((id) => trial.events[id] !== undefined);
+  return { trial: { ...trial, events }, testsLeftOut };
+}
+
 /** Raises or lowers everyday spending, shared in proportion over its entries. */
 export function changeSpending(plan: Plan, change: number, only?: (f: Flow) => boolean): Plan {
   const months = monthsBetween(plan.birthDate, plan.asOf);
@@ -516,7 +553,7 @@ export const applyTrial = (plan: Plan, trial: Trial): Plan =>
   applyEvents(applyLevers(plan, trial), trial);
 
 /** The tried plan as one that can be saved: its new entries get ids of their own. */
-export function settle(plan: Plan): Plan {
+export function settle(plan: Plan): { plan: Plan; ids: Map<string, string> } {
   const ids = new Map<string, string>();
   const fresh = <T extends { id: string }>(items: T[]): T[] =>
     items.map((i) => {
@@ -533,7 +570,10 @@ export function settle(plan: Plan): Plan {
     debts: fresh(plan.debts),
   };
   const linked = plan.home?.debtId && ids.get(plan.home.debtId);
-  return linked ? { ...next, home: { ...plan.home!, debtId: linked } } : next;
+  return {
+    plan: linked ? { ...next, home: { ...plan.home!, debtId: linked } } : next,
+    ids,
+  };
 }
 
 /** The levers of a trial in words: "invest €300 more a month and spend €80 less a month". */
@@ -587,8 +627,12 @@ function smallest(max: number, step: number, works: (n: number) => boolean): num
   return high * step;
 }
 
-/** Nobody can cut a budget by half: suggestions stop well before the slider does. */
-const REALISTIC = { cut: 0.3, mixedCut: 0.12, earn: 500, workUntil: 75 };
+/**
+ * Suggestions stop where they would no longer be good advice, well before the sliders do.
+ * The limits hold for everything decided so far together, not for each step again.
+ */
+export const REALISTIC = { cut: 0.2, mixedCut: 0.12, earn: 500, workUntil: 70 };
+export type Decided = { cut: number; earn: number };
 
 /**
  * The gentlest way that is enough. A deep cut comes late, because many budgets have no
@@ -609,7 +653,11 @@ export const INVESTING_YEARS = 10;
  * Ways to reach the goal: first that the plan holds as expected, then also in the
  * cautious case. When it already does, how much room there is.
  */
-export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; ways: Way[] } {
+export function findWays(
+  plan: Plan,
+  trial: Trial = NO_TRIAL,
+  decided: Decided = { cut: 0, earn: 0 },
+): { goal: Goal; ways: Way[] } {
   const events = { ...NO_TRIAL, events: trial.events };
   const build = (levers: Partial<Trial>) => applyTrial(plan, { ...events, ...levers });
   const base = build({});
@@ -650,6 +698,8 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
   }
 
   const longEnough = plan.retirementAge - f.age >= INVESTING_YEARS;
+  const budget = f.everyday + decided.cut;
+  const maxCut = floorTo(budget * REALISTIC.cut - decided.cut, 10);
   const mix = findMix();
   if (mix) ways.push(way('mix', mix));
   if (limits.invest >= 10 && longEnough) {
@@ -659,7 +709,6 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
       }),
     );
   }
-  const maxCut = floorTo(f.everyday * REALISTIC.cut, 10);
   if (maxCut > 0) {
     ways.push(
       way('spend', { spend: -(smallest(maxCut, 10, (n) => holds({ spend: -n })) ?? maxCut) }),
@@ -671,8 +720,9 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
     ways.push(way('retire', { retireAt: age }));
   }
   const { max: maxEarn, step } = limits.earn;
-  const earn = f.betweenJobs ? maxEarn : REALISTIC.earn;
-  ways.push(way('earn', { earn: smallest(earn, step, (n) => holds({ earn: n })) ?? earn }));
+  const earn = f.betweenJobs ? maxEarn : floorTo(REALISTIC.earn - decided.earn, step);
+  if (earn > 0)
+    ways.push(way('earn', { earn: smallest(earn, step, (n) => holds({ earn: n })) ?? earn }));
   // Last, and only with years of work ahead: a large sum can fall just when it is needed.
   if (limits.cash && f.working && longEnough) ways.push(way('cash', { investCash: true }));
   if (!ways.some((w) => w.shortAt === null)) ways.unshift(together());
@@ -684,12 +734,14 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
     const levers = (tenths: number): Partial<Trial> => {
       const cut = floorTo((maxCut * tenths) / 10, 10);
       const more = Math.ceil((earn * tenths) / 10 / step) * step;
-      const years = Math.ceil(((REALISTIC.workUntil - plan.retirementAge) * tenths) / 10);
+      const years = Math.ceil(
+        (Math.max(0, REALISTIC.workUntil - plan.retirementAge) * tenths) / 10,
+      );
       const free = f.retired || !longEnough ? 0 : floorTo((f.room + cut + more) * 0.6, 50);
       return {
         ...(free ? { invest: free } : {}),
         ...(cut ? { spend: -cut } : {}),
-        earn: more,
+        ...(more ? { earn: more } : {}),
         ...(!f.retired && years > 0 ? { retireAt: plan.retirementAge + years } : {}),
       };
     };
@@ -701,14 +753,15 @@ export function findWays(plan: Plan, trial: Trial = NO_TRIAL): { goal: Goal; way
   /** A little of each: part of what is left goes to investing, then the smallest cut. */
   function findMix(): Partial<Trial> | null {
     if (!f.working) return null;
-    const gentle = floorTo(f.everyday * REALISTIC.mixedCut, 10);
-    for (let later = 0; later <= 4; later++) {
+    const gentle = Math.min(maxCut, floorTo(f.everyday * REALISTIC.mixedCut, 10));
+    const most = Math.min(4, Math.max(0, REALISTIC.workUntil - plan.retirementAge));
+    for (let later = 0; later <= most; later++) {
       const levers = (cut: number): Partial<Trial> => {
         const invest = longEnough ? floorTo((f.room + cut) * 0.6, 50) : 0;
         return {
           ...(invest ? { invest } : {}),
           ...(cut ? { spend: -cut } : {}),
-          ...(later ? { retireAt: Math.min(REALISTIC.workUntil, plan.retirementAge + later) } : {}),
+          ...(later ? { retireAt: plan.retirementAge + later } : {}),
         };
       };
       const cut = holds(levers(0)) ? 0 : smallest(gentle, 10, (n) => holds(levers(n)));

@@ -13,6 +13,8 @@ export type Field = {
   /** Starts a new group of fields. */
   heading?: string;
   optional?: boolean;
+  /** Rarely needed, so folded away until it holds something. */
+  more?: boolean | ((draft: Draft) => boolean);
   min?: number;
   max?: number;
   options?: { value: string; label: string }[];

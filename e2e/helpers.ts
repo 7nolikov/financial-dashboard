@@ -50,3 +50,9 @@ export async function expectNoSidewaysScroll(page: Page) {
   });
   expect(extra).toBeLessThanOrEqual(0);
 }
+
+/** Opens a folded part of the page; on a wide screen some are open already. */
+export async function openDetails(page: Page, title: string) {
+  const part = page.locator('details', { has: page.getByText(title, { exact: true }) });
+  if ((await part.getAttribute('open')) === null) await part.locator('summary').first().click();
+}

@@ -13,7 +13,15 @@ import { moveToMonth, type NewBalances } from './balances';
 import { currentMonth } from './clock';
 import { migrateV1 } from './migrate-v1';
 import { NO_TRIAL, type Trial } from './trial';
-import { isRecord, MAX_CHECK_INS, readCheckIns, readPlan, type CheckIn } from './validate';
+import {
+  isRecord,
+  MAX_CHECK_INS,
+  readCheckIns,
+  readDecisions,
+  readPlan,
+  type CheckIn,
+  type Decision,
+} from './validate';
 
 export const STORAGE_KEY = 'flt-state';
 export const V1_BACKUP_KEY = 'flt-state-v1-backup';
@@ -38,6 +46,7 @@ type Saved = {
   euros: EuroMode;
   /** Oldest first. */
   checkIns: CheckIn[];
+  decisions: Decision[];
 };
 
 export type Lists = {
@@ -61,10 +70,14 @@ type Store = Saved & {
   /** Changes being tried on the plan on screen. Never saved. */
   trial: Trial;
   setTrial: (trial: Trial) => void;
-  setPlan: (plan: Plan, options?: { rough?: boolean; checkIns?: CheckIn[] }) => void;
+  setPlan: (
+    plan: Plan,
+    options?: { rough?: boolean; checkIns?: CheckIn[]; decisions?: Decision[] },
+  ) => void;
   update: (change: Partial<Plan>) => void;
   /** Replaces the plan with a changed version of itself. */
-  keepChanges: (plan: Plan) => void;
+  keepChanges: (plan: Plan, decisions: Decision[]) => void;
+  setDecisions: (decisions: Decision[]) => void;
   save: <K extends ListName>(list: K, item: Lists[K]) => void;
   remove: (list: ListName, id: string) => void;
   setHome: (home: Home | undefined) => void;
@@ -83,6 +96,7 @@ const EMPTY: Saved = {
   safetyTipSeen: false,
   euros: 'today',
   checkIns: [],
+  decisions: [],
 };
 
 /** Problems with this browser's storage. Separate, so reporting one never saves. */
@@ -117,6 +131,7 @@ export function readSaved(raw: unknown): Saved {
     safetyTipSeen: raw['safetyTipSeen'] === true,
     euros: raw['euros'] === 'future' ? 'future' : 'today',
     checkIns: plan ? readCheckIns(raw['checkIns']) : [],
+    decisions: plan ? readDecisions(raw['decisions']) : [],
   };
 }
 
@@ -175,13 +190,15 @@ export const useStore = create<Store>()(
           set({
             trial: NO_TRIAL,
             checkIns: options?.checkIns ?? [],
+            decisions: options?.decisions ?? [],
             plan,
             rough: options?.rough ?? false,
             needsBalances: false,
             preview: null,
             startDraft: {},
           }),
-        keepChanges: (plan) => set({ plan, trial: NO_TRIAL }),
+        keepChanges: (plan, decisions) => set({ plan, decisions, trial: NO_TRIAL }),
+        setDecisions: (decisions) => set({ decisions }),
         update: (change) => edit((plan) => ({ ...plan, ...change })),
         save: (list, item) => {
           edit((plan) => {
@@ -228,7 +245,7 @@ export const useStore = create<Store>()(
       name: STORAGE_KEY,
       version: STATE_VERSION,
       storage,
-      partialize: ({ plan, rough, needsBalances, startDraft, safetyTipSeen, euros, checkIns }) => ({
+      partialize: ({
         plan,
         rough,
         needsBalances,
@@ -236,13 +253,30 @@ export const useStore = create<Store>()(
         safetyTipSeen,
         euros,
         checkIns,
+        decisions,
+      }) => ({
+        plan,
+        rough,
+        needsBalances,
+        startDraft,
+        safetyTipSeen,
+        euros,
+        checkIns,
+        decisions,
       }),
     },
   ),
 );
 
+const same = (p: Plan) => p;
+
 /** Saves today's balances and moves the plan's starting month to now. */
-export function saveBalances(balances: NewBalances) {
+export function saveBalances(
+  balances: NewBalances,
+  decisions = useStore.getState().decisions,
+  /** What becomes of decisions, before and after today's numbers are filled in. */
+  change: { before?: (p: Plan) => Plan; after?: (p: Plan) => Plan } = {},
+) {
   const { plan, checkIns } = useStore.getState();
   if (!plan) return;
   const today = currentMonth();
@@ -253,9 +287,10 @@ export function saveBalances(balances: NewBalances) {
     netWorth: Math.round(expected.points[0]!.netWorth),
   };
   useStore.setState({
-    plan: moveToMonth(plan, today, balances),
+    plan: (change.after ?? same)(moveToMonth((change.before ?? same)(plan), today, balances)),
     needsBalances: false,
     trial: NO_TRIAL,
+    decisions,
     checkIns: plan.asOf === today ? checkIns : [...checkIns, before].slice(-MAX_CHECK_INS),
   });
 }

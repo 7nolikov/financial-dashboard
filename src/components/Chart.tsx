@@ -15,7 +15,9 @@ import { toast } from 'sonner';
 import type { Evaluation, MonthPoint, Plan } from '../engine';
 import { money, roughMoney, shortMoney, years } from '../ui/format';
 import { useStore } from '../state/store';
-import { Button, Card, Choice, EuroChoice } from '../ui/kit';
+import { workSpan } from '../state/trial';
+import { Button, Card, Choice, Details, EuroChoice } from '../ui/kit';
+import { useMediaQuery } from '../ui/route';
 import { lifeEvents } from './events';
 
 /** Validated for colour-blind separation and contrast on white; see docs/DESIGN.md. */
@@ -58,6 +60,7 @@ export function Chart({
   const [picked, setPicked] = useState(0);
   const card = useRef<HTMLDivElement>(null);
   const clip = useId();
+  const wide = useMediaQuery('(min-width: 1024px)');
   const { ref, width, height, textScale } = useSize();
   const padLeft = PAD.left * textScale;
   const padBottom = PAD.bottom * textScale;
@@ -138,7 +141,7 @@ export function Chart({
   // Marker names sit above the plot, so they never cover a line.
   const inView = (month: number) => month > now && month <= last.ageMonths;
   const gapX = firstGap && inView(firstGap.startAgeMonths) ? x(firstGap.startAgeMonths) : null;
-  const retireX = inView(retirement) ? x(retirement) : null;
+  const retireX = workSpan(plan) && inView(retirement) ? x(retirement) : null;
   const labelWidth = 74 * textScale;
   const crowded = gapX !== null && retireX !== null && Math.abs(gapX - retireX) < labelWidth;
   const anchor = (at: number, side?: 'start' | 'end') => {
@@ -340,93 +343,95 @@ export function Chart({
         />
       </label>
 
-      <div className="mt-1 flex flex-wrap gap-2">
-        {KEYS.map((k) => (
-          <button
-            key={k}
-            type="button"
-            aria-pressed={shown[k]}
-            onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
-            className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${shown[k] ? 'border-primary/50 bg-accent text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
-          >
-            <Swatch k={k} />
-            {SERIES[k].label}
-          </button>
-        ))}
-        <EuroChoice className="lg:ml-auto" />
-      </div>
-
-      {events.length > 0 && (
-        <div className="mt-4">
-          <h3 className="font-bold">What changes and when</h3>
-          <ul className="mt-1">
-            {events.map((e, i) => (
-              <li key={i}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (e.ageMonths > last.ageMonths) setRange('all');
-                    setPicked(e.ageMonths - now);
-                    if (!matchMedia('(min-width: 1024px)').matches)
-                      card.current?.scrollIntoView({ block: 'nearest' });
-                  }}
-                  className="-mx-2 flex min-h-[44px] w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-muted"
-                >
-                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
-                    Age {years(e.ageMonths)}
-                  </span>
-                  <span className="min-w-0 break-words">{e.text}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+      <Details title="More lines, dates and a table" open={wide}>
+        <div className="mt-1 flex flex-wrap gap-2">
+          {KEYS.map((k) => (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={shown[k]}
+              onClick={() => setShown((s) => ({ ...s, [k]: !s[k] }))}
+              className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${shown[k] ? 'border-primary/50 bg-accent text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
+            >
+              <Swatch k={k} />
+              {SERIES[k].label}
+            </button>
+          ))}
+          <EuroChoice className="lg:ml-auto" />
         </div>
-      )}
 
-      <details className="mt-3 text-sm">
-        <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-base font-semibold text-primary">
-          Show the figures as a table
-          <ChevronDown aria-hidden className="chevron h-5 w-5 transition-transform" />
-        </summary>
-        <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Figures by age">
-          <table className="w-full text-right tabular-nums">
-            <thead>
-              <tr>
-                <th scope="col" className="py-1 text-left">
-                  Age
-                </th>
-                {KEYS.map((k) => (
-                  <th key={k} scope="col" className="py-1 pl-3">
-                    {SERIES[k].label}
+        {events.length > 0 && (
+          <div className="mt-4">
+            <h3 className="font-bold">What changes and when</h3>
+            <ul className="mt-1">
+              {events.map((e, i) => (
+                <li key={i}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (e.ageMonths > last.ageMonths) setRange('all');
+                      setPicked(e.ageMonths - now);
+                      if (!matchMedia('(min-width: 1024px)').matches)
+                        card.current?.scrollIntoView({ block: 'nearest' });
+                    }}
+                    className="-mx-2 flex min-h-[44px] w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-muted"
+                  >
+                    <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
+                      Age {years(e.ageMonths)}
+                    </span>
+                    <span className="min-w-0 break-words">{e.text}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <details className="mt-3 text-sm">
+          <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-base font-semibold text-primary">
+            Show the figures as a table
+            <ChevronDown aria-hidden className="chevron h-5 w-5 transition-transform" />
+          </summary>
+          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Figures by age">
+            <table className="w-full text-right tabular-nums">
+              <thead>
+                <tr>
+                  <th scope="col" className="py-1 text-left">
+                    Age
                   </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {all
-                .filter((r, i) => i === 0 || i === all.length - 1 || r.ageMonths % 60 === 0)
-                .map((r) => (
-                  <tr key={r.ageMonths} className="border-t border-border">
-                    <th scope="row" className="py-1 text-left font-medium">
-                      {years(r.ageMonths)}
+                  {KEYS.map((k) => (
+                    <th key={k} scope="col" className="py-1 pl-3">
+                      {SERIES[k].label}
                     </th>
-                    {KEYS.map((k) => (
-                      <td key={k} className="py-1 pl-3">
-                        {r.ageMonths === now ? money(r[k]) : roughMoney(r[k], 3)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-            </tbody>
-          </table>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {all
+                  .filter((r, i) => i === 0 || i === all.length - 1 || r.ageMonths % 60 === 0)
+                  .map((r) => (
+                    <tr key={r.ageMonths} className="border-t border-border">
+                      <th scope="row" className="py-1 text-left font-medium">
+                        {years(r.ageMonths)}
+                      </th>
+                      {KEYS.map((k) => (
+                        <td key={k} className="py-1 pl-3">
+                          {r.ageMonths === now ? money(r[k]) : roughMoney(r[k], 3)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+        <div className="mt-2">
+          <Button variant="secondary" onClick={saveImage}>
+            <ImageDown aria-hidden className="h-5 w-5" />
+            Save chart as image
+          </Button>
         </div>
-      </details>
-      <div className="mt-2">
-        <Button variant="secondary" onClick={saveImage}>
-          <ImageDown aria-hidden className="h-5 w-5" />
-          Save chart as image
-        </Button>
-      </div>
+      </Details>
     </Card>
   );
 }

@@ -160,8 +160,8 @@ describe.each(UNUSUAL)('%s', (_, p) => {
     const start = e.expected.results.shortfalls[0]?.startAgeMonths ?? Infinity;
     for (const s of nextSteps(p, e, p.asOf)) {
       expect(`${s.title} ${s.text}`).not.toMatch(/NaN|Infinity|undefined|null|-€|€0 (more|left)/);
-      if (!s.action.trial) continue;
-      const after = evaluate(applyTrial(p, s.action.trial)).expected.results.shortfalls[0];
+      if (!s.action?.trial) continue;
+      const after = evaluate(applyTrial(p, s.action?.trial)).expected.results.shortfalls[0];
       expect(after?.startAgeMonths ?? Infinity, s.id).toBeGreaterThanOrEqual(start);
     }
     const f = facts(p);

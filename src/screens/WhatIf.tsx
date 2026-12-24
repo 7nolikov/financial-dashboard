@@ -8,12 +8,14 @@ import {
   RotateCcw,
   type LucideIcon,
 } from 'lucide-react';
-import { useDeferredValue, useMemo } from 'react';
+import { useDeferredValue, useMemo, useState } from 'react';
 import { withUndo } from '../components/actions';
 import { Chart } from '../components/Chart';
 import { OutlookBadge } from '../components/Headline';
 import { LifeBar } from '../components/LifeBar';
 import { evaluate, outlook, type Evaluation, type Plan } from '../engine';
+import { currentMonth } from '../state/clock';
+import { addDecision, alreadyDecided, decide } from '../state/decisions';
 import { useShown } from '../state/shown';
 import { useStore } from '../state/store';
 import {
@@ -25,15 +27,17 @@ import {
   facts,
   findWays,
   isEmpty,
+  keepable,
   leverLimits,
-  settle,
+  payoff,
   type EventId,
   type Goal,
   type Trial,
 } from '../state/trial';
 import { DEFAULTS } from '../state/validate';
-import { money, percent, years } from '../ui/format';
-import { Button, Card, IconBadge, TextLink } from '../ui/kit';
+import { verdict } from '../state/verdict';
+import { duration, money, percent, roughMoney, years } from '../ui/format';
+import { Button, Card, Details, IconBadge, TextLink } from '../ui/kit';
 import { navigate, useMediaQuery } from '../ui/route';
 import { Slider } from '../ui/slider';
 
@@ -64,11 +68,10 @@ export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4 pt-0 lg:grid lg:h-full lg:max-w-[1500px] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-5 lg:space-y-0 lg:p-5">
       <div className="space-y-4 lg:-m-2 lg:min-h-0 lg:overflow-y-auto lg:p-2 lg:pt-0">
-        <Outcome plan={tried} before={evaluation} after={after} empty={empty} />
+        <Outcome plan={plan} tried={tried} trial={trial} before={evaluation} after={after} />
         <Levers plan={plan} trial={trial} />
         <Ways plan={plan} trial={trial} />
-        <Events plan={plan} trial={trial} />
-        {!empty && <Keep plan={tried} />}
+        <Events plan={plan} trial={trial} wide={wide} />
         <div className="px-1 text-sm text-muted-foreground">
           <p>
             This compares choices; it is not financial advice. Investing here assumes{' '}
@@ -87,25 +90,53 @@ const lasts = (e: Evaluation, plan: Plan, which: 'expected' | 'cautious' = 'expe
   return gap ? `age ${years(gap.startAgeMonths)}` : `past ${plan.planningAge}`;
 };
 
-/** Stays in view, so the effect is seen while a slider moves. */
+/** What else a change does, for when the age alone would look as if it did nothing. */
+function effect(plan: Plan, tried: Plan, before: Evaluation, after: Evaluation): string | null {
+  const [was, now] = [before.expected.results, after.expected.results];
+  if (was.debtFree.status === 'age' && now.debtFree.status !== 'never') {
+    const end = now.debtFree.status === 'age' ? now.debtFree.ageMonths : now.ageMonths;
+    const sooner = was.debtFree.ageMonths - end;
+    const interest = (p: Plan) =>
+      p.debts.reduce((total, d) => total + (payoff(d)?.interest ?? 0), 0);
+    const saved = interest(plan) - interest(tried);
+    if (sooner > 0 || saved >= 1) {
+      return `${sooner > 0 ? `Debt-free ${duration(sooner)} sooner` : 'Same end of debt'}${saved >= 1 ? `, about ${roughMoney(saved)} less interest` : ''}`;
+    }
+  }
+  const more = now.monthlyMargin - was.monthlyMargin;
+  return Math.abs(more) >= 1
+    ? `${money(Math.abs(more))} ${more > 0 ? 'more' : 'less'} left each month`
+    : null;
+}
+
+/** Stays in view, so the effect is seen, and can be kept, while a slider moves. */
 function Outcome({
   plan,
+  tried,
+  trial,
   before,
   after,
-  empty,
 }: {
   plan: Plan;
+  tried: Plan;
+  trial: Trial;
   before: Evaluation;
   after: Evaluation;
-  empty: boolean;
 }) {
   const setTrial = useStore((s) => s.setTrial);
+  const { preview } = useShown();
+  const empty = isEmpty(trial);
   const [was, now] = [lasts(before, plan), lasts(after, plan)];
+  const { trial: real, testsLeftOut } = keepable(trial);
+  const extra = empty ? null : effect(plan, tried, before, after);
   return (
     <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-1 pt-3 lg:-mx-2 lg:px-2 lg:pt-2">
       <Card className="!py-3">
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <div role="status">
+            <p aria-hidden className="text-sm font-medium text-muted-foreground">
+              {now.startsWith('past') ? 'Money lasts' : 'Money lasts until'}
+            </p>
             <h1 className="text-2xl font-bold leading-tight tracking-tight">
               <span className="sr-only">Money lasts until </span>
               <span data-testid="what-if-lasts">{now}</span>
@@ -117,18 +148,26 @@ function Outcome({
               Cautious case: {lasts(after, plan, 'cautious')}
             </p>
           </div>
-          <OutlookBadge state={outlook(plan, after)} />
+          <OutlookBadge state={verdict(tried, after)} />
         </div>
-        <LifeBar plan={plan} results={after.expected.results} compact />
+        {extra && (
+          <p className="mt-1 text-sm font-medium" data-testid="what-if-effect">
+            {extra}
+          </p>
+        )}
+        <LifeBar plan={tried} results={after.expected.results} compact />
         {!empty && (
-          <button
-            type="button"
-            onClick={() => setTrial(NO_TRIAL)}
-            className="-mb-2 inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-primary"
-          >
-            <RotateCcw aria-hidden className="h-4 w-4" />
-            Undo all changes
-          </button>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {!preview && !isEmpty(real) && <Keep plan={plan} trial={real} left={testsLeftOut} />}
+            <button
+              type="button"
+              onClick={() => setTrial(NO_TRIAL)}
+              className="inline-flex min-h-[44px] items-center gap-2 px-1 text-sm font-semibold text-primary"
+            >
+              <RotateCcw aria-hidden className="h-4 w-4" />
+              Undo all
+            </button>
+          </div>
         )}
       </Card>
     </div>
@@ -270,18 +309,23 @@ const GOALS: Record<Goal, (age: number) => { title: string; text: string }> = {
   }),
   cautious: (age) => ({
     title: 'Ways to be safer',
-    text: `The smallest change of each kind that also lasts to ${age} in the cautious case.`,
+    text: `The smallest change of each kind that also lasts to ${age} in the cautious case. Tap one to try it.`,
   }),
   room: (age) => ({
     title: 'What you could afford',
-    text: `Each of these on its own still lasts to ${age}, even in the cautious case.`,
+    text: `Each of these on its own still lasts to ${age}, even in the cautious case. Tap one to try it.`,
   }),
 };
 
 function Ways({ plan, trial }: { plan: Plan; trial: Trial }) {
   const setTrial = useStore((s) => s.setTrial);
   const events = useDeferredValue(trial.events);
-  const { goal, ways } = useMemo(() => findWays(plan, { ...NO_TRIAL, events }), [plan, events]);
+  const { preview } = useShown();
+  const own = useStore((s) => s.decisions);
+  const { goal, ways } = useMemo(
+    () => findWays(plan, { ...NO_TRIAL, events }, alreadyDecided(preview ? [] : own)),
+    [plan, events, preview, own],
+  );
   const { title, text } = GOALS[goal](plan.planningAge);
   if (ways.length === 0) return null;
   return (
@@ -336,98 +380,98 @@ const EVENT_ICONS: Record<EventId, LucideIcon> = {
   care: HeartHandshake,
 };
 
-function Events({ plan, trial }: { plan: Plan; trial: Trial }) {
+function Events({ plan, trial, wide }: { plan: Plan; trial: Trial; wide: boolean }) {
+  const [open] = useState(() => wide || Object.keys(trial.events).length > 0);
   const setTrial = useStore((s) => s.setTrial);
   // Limits follow the changed plan, for example a later end of work.
   const base = applyTrial(plan, { ...trial, events: {} });
   const f = facts(base);
   return (
-    <Card className="overflow-hidden !p-0">
-      <div className="px-4 pb-2 pt-4">
-        <h2 className="text-lg font-bold tracking-tight">What if life changes?</h2>
+    <Card className="!py-2">
+      <Details title="What if life changes?" open={open}>
         <p className="text-sm text-muted-foreground">
-          Switch on what might happen. The amounts are only starting points.
+          A child, a home, a lost job, care. Switch on what might happen. The amounts are only
+          starting points.
         </p>
-      </div>
-      <div className="divide-y divide-border">
-        {LIFE_EVENTS.filter((e) => e.offered(base, f)).map((e) => {
-          const on = trial.events[e.id] !== undefined;
-          const params = e.params(base, f);
-          const values = eventValues(params, trial.events[e.id]);
-          const change = (next: Record<string, number> | null) => {
-            const events = { ...trial.events };
-            if (next) events[e.id] = next;
-            else delete events[e.id];
-            setTrial({ ...trial, events });
-          };
-          return (
-            <div key={e.id}>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={on}
-                onClick={() => change(on ? null : values)}
-                className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
-              >
-                <IconBadge icon={EVENT_ICONS[e.id]} />
-                <span className="min-w-0 flex-1 font-medium">{e.title}</span>
-                <span
-                  aria-hidden
-                  className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${on ? 'justify-end bg-primary' : 'bg-[#83958e]'}`}
+        <div className="-mx-4 divide-y divide-border">
+          {LIFE_EVENTS.filter((e) => e.offered(base, f)).map((e) => {
+            const on = trial.events[e.id] !== undefined;
+            const params = e.params(base, f);
+            const values = eventValues(params, trial.events[e.id]);
+            const change = (next: Record<string, number> | null) => {
+              const events = { ...trial.events };
+              if (next) events[e.id] = next;
+              else delete events[e.id];
+              setTrial({ ...trial, events });
+            };
+            return (
+              <div key={e.id}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={on}
+                  onClick={() => change(on ? null : values)}
+                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
                 >
-                  <span className="h-6 w-6 rounded-full bg-card shadow-card" />
-                </span>
-              </button>
-              {on && (
-                <div className="space-y-3 px-4 pb-4 pt-1">
-                  <p className="text-sm text-muted-foreground">{e.note}</p>
-                  {params.map((p) => (
-                    <Slider
-                      key={p.name}
-                      label={p.label}
-                      text={
-                        p.unit === 'money'
-                          ? money(values[p.name]!)
-                          : p.unit === 'percent'
-                            ? `${values[p.name]}%`
-                            : String(values[p.name])
-                      }
-                      value={values[p.name]!}
-                      min={p.min}
-                      max={p.max}
-                      step={p.step}
-                      onChange={(n) => change({ ...values, [p.name]: n })}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
+                  <IconBadge icon={EVENT_ICONS[e.id]} />
+                  <span className="min-w-0 flex-1 font-medium">{e.title}</span>
+                  <span
+                    aria-hidden
+                    className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${on ? 'justify-end bg-primary' : 'bg-[#83958e]'}`}
+                  >
+                    <span className="h-6 w-6 rounded-full bg-card shadow-card" />
+                  </span>
+                </button>
+                {on && (
+                  <div className="space-y-3 px-4 pb-4 pt-1">
+                    <p className="text-sm text-muted-foreground">{e.note}</p>
+                    {params.map((p) => (
+                      <Slider
+                        key={p.name}
+                        label={p.label}
+                        text={
+                          p.unit === 'money'
+                            ? money(values[p.name]!)
+                            : p.unit === 'percent'
+                              ? `${values[p.name]}%`
+                              : String(values[p.name])
+                        }
+                        value={values[p.name]!}
+                        min={p.min}
+                        max={p.max}
+                        step={p.step}
+                        onChange={(n) => change({ ...values, [p.name]: n })}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </Details>
     </Card>
   );
 }
 
-function Keep({ plan }: { plan: Plan }) {
-  const { preview } = useShown();
+/** Bad luck can be tested, but only what someone can decide goes into the plan. */
+function Keep({ plan, trial, left }: { plan: Plan; trial: Trial; left: boolean }) {
   const keepChanges = useStore((s) => s.keepChanges);
-  if (preview) return null;
+  const decisions = useStore((s) => s.decisions);
   return (
-    <Card className="space-y-3">
-      <p className="text-sm">
-        Decided? Put these changes in your plan. Lower or higher spending is shared over your
-        everyday entries, and you can edit everything afterwards.
-      </p>
-      <Button
-        className="w-full"
-        onClick={() => {
-          withUndo('Your plan now includes these changes.', () => keepChanges(settle(plan)));
-          navigate('/');
-        }}
-      >
-        Put them in my plan
-      </Button>
-    </Card>
+    <Button
+      onClick={() => {
+        withUndo(
+          `Your plan now includes these changes.${left ? ' Losing a job or needing care was only a test, so it is left out.' : ''}`,
+          () => {
+            const kept = decide(plan, trial, currentMonth());
+            keepChanges(kept.plan, kept.decisions.reduce(addDecision, decisions));
+          },
+        );
+        navigate('/');
+      }}
+    >
+      Keep in my plan
+    </Button>
   );
 }

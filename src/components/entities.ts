@@ -28,6 +28,7 @@ const flowFields: Field[] = [
     optional: true,
     hint: 'Leave empty if it has already started.',
     when: notOnce,
+    more: (d) => d['kind'] !== 'pension',
   },
   { name: 'onceAge', label: 'Happens at age', type: 'age', when: (d) => !notOnce(d) },
   {
@@ -37,8 +38,9 @@ const flowFields: Field[] = [
     optional: true,
     hint: 'Leave empty if it has no end.',
     when: notOnce,
+    more: true,
   },
-  { name: 'fixed', label: 'The amount never rises with prices', type: 'check' },
+  { name: 'fixed', label: 'The amount never rises with prices', type: 'check', more: true },
 ];
 
 const FIELDS: Record<ListName, Field[]> = {
@@ -77,13 +79,20 @@ const FIELDS: Record<ListName, Field[]> = {
       optional: true,
       hint: 'For workplace pensions. Leave empty if you can use the money any time.',
     },
-    { name: 'contributeFromAge', label: 'Start adding at age', type: 'age', optional: true },
+    {
+      name: 'contributeFromAge',
+      label: 'Start adding at age',
+      type: 'age',
+      optional: true,
+      more: true,
+    },
     {
       name: 'contributeToAge',
       label: 'Stop adding at age',
       type: 'age',
       optional: true,
       hint: 'Leave empty to stop when you retire.',
+      more: true,
     },
   ],
   debts: [
@@ -107,6 +116,7 @@ const FIELDS: Record<ListName, Field[]> = {
       type: 'age',
       optional: true,
       hint: 'Only for a loan you plan to take later. The money is added to your cash at that age.',
+      more: true,
     },
   ],
 };
@@ -286,7 +296,7 @@ export function homeFields(debts: Debt[]): Field[] {
       optional: true,
       hint: 'Leave empty if you already own it.',
     },
-    { name: 'sellAge', label: 'Sell at age', type: 'age', optional: true },
+    { name: 'sellAge', label: 'Sell at age', type: 'age', optional: true, more: true },
     {
       name: 'growth',
       label: 'Yearly change in value',
@@ -295,6 +305,7 @@ export function homeFields(debts: Debt[]): Field[] {
       min: LIMITS.returns.min * 100,
       max: LIMITS.returns.max * 100,
       hint: 'Leave empty to rise with prices.',
+      more: true,
     },
   ];
 }
@@ -322,7 +333,7 @@ const BASIC_FIELDS: Field[] = [
     type: 'age',
     min: LIMITS.retirement.min,
     max: LIMITS.retirement.max,
-    hint: 'If you stop earlier, your state pension is usually lower. Change that amount too.',
+    hint: 'If you stop earlier, your state pension is usually lower. Change that amount too, or try it under What if, which lowers it for you.',
   },
   {
     name: 'planningAge',

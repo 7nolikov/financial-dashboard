@@ -7,7 +7,16 @@ import type { Debt, Expense, Income, Plan } from '../../src/engine';
  * They test the rules; they do not replace sessions with real people (W5).
  */
 export type Step =
-  'spending' | 'deficit' | 'work' | 'claim' | 'buffer' | 'debt' | 'pension' | 'gap' | 'room';
+  | 'spending'
+  | 'deficit'
+  | 'work'
+  | 'claim'
+  | 'buffer'
+  | 'debt'
+  | 'pension'
+  | 'gap'
+  | 'room'
+  | 'track';
 export type Person = { who: string; first: Step; plan: Plan };
 
 type Extra = Partial<Plan> & { more?: Income[]; costs?: Expense[]; pensionFrom?: number };
@@ -165,7 +174,7 @@ export const PEOPLE: Person[] = [
     planningAge: 100,
     cashRate: 0.02,
   }),
-  person('50 with idle savings', 'gap', [50, 3500, 2200, 90_000, 1600]),
+  person('50 with idle savings', 'track', [50, 3500, 2200, 90_000, 1600]),
   person('stopped at 58, pension at 67', 'gap', [60, 0, 1600, 100_000, 1500], {
     retirementAge: 58,
   }),
@@ -193,7 +202,7 @@ export const PEOPLE: Person[] = [
   person('works beside the pension', 'gap', [69, 1800, 1700, 12_000, 1200], { retirementAge: 72 }),
   // Corrected after a check by hand: at 3% inflation the cautious case needs about €670,000
   // of today's money at 67, and a million in cash is then worth about €440,000.
-  person('inherited a million', 'gap', [40, 3000, 2800, 1_000_000, 1500]),
+  person('inherited a million', 'track', [40, 3000, 2800, 1_000_000, 1500]),
   person('very low income', 'buffer', [39, 900, 900, 0, 500]),
   person('earns a lot, spends more', 'deficit', [47, 6000, 6500, 30_000, 2000]),
   person('unemployed at 63', 'work', [63, 0, 1300, 15_000, 1200]),

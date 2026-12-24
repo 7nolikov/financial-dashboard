@@ -1,6 +1,13 @@
 import type { Plan } from '../engine';
 import { migrateV1 } from './migrate-v1';
-import { isRecord, readCheckIns, readPlan, type CheckIn } from './validate';
+import {
+  isRecord,
+  readCheckIns,
+  readDecisions,
+  readPlan,
+  type CheckIn,
+  type Decision,
+} from './validate';
 
 const APP = 'financial-life-tracker';
 
@@ -35,16 +42,27 @@ export function planFromHash(hash: string, asOf: string): Plan | null | undefine
   }
 }
 
-export function planToFile(plan: Plan, checkIns: CheckIn[] = []): string {
-  return JSON.stringify({ app: APP, version: 2, plan, checkIns }, null, 2);
+export function planToFile(
+  plan: Plan,
+  history: { checkIns?: CheckIn[]; decisions?: Decision[] } = {},
+): string {
+  return JSON.stringify({ app: APP, version: 2, plan, ...history }, null, 2);
 }
 
-export function planFromFile(content: string): { plan: Plan; checkIns: CheckIn[] } | null {
+export function planFromFile(
+  content: string,
+): { plan: Plan; checkIns: CheckIn[]; decisions: Decision[] } | null {
   try {
     const data: unknown = JSON.parse(content);
     if (!isRecord(data) || data['app'] !== APP) return null;
     const plan = readPlan(data['plan']);
-    return plan && { plan, checkIns: readCheckIns(data['checkIns']) };
+    return (
+      plan && {
+        plan,
+        checkIns: readCheckIns(data['checkIns']),
+        decisions: readDecisions(data['decisions']),
+      }
+    );
   } catch {
     return null;
   }

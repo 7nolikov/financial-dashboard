@@ -19,7 +19,8 @@ Not a finished product. A working, deployed sandbox.
 - What if: move sliders for spending, investing, work and income, and see the effect at once
 - The smallest change that reaches your goal, and one next step at a time
 - Life events to test: a child, a home, a lost job, part-time work, a big cost, care
-- A check-in that shows progress since last time
+- Your decisions in one list, without the same advice twice, and an age range instead of false precision
+- A check-in that shows progress and asks what worked out, with a calendar reminder
 - Money left each month, safety buffer, debt-free age, retirement gap, and how long the money lasts
 - Every plan calculated twice: as expected, and with weaker returns and faster price rises
 - Homes, mortgages and locked workplace pensions

@@ -11,6 +11,7 @@ UI copy contradicts an accepted record, the record wins and the other text is a 
 | [0004](0004-mobile-first-web-app.md)           | Mobile-first web app, no native apps             | Accepted |
 | [0005](0005-from-answer-to-decision.md)        | From an answer to a decision: what-if, next step | Accepted |
 | [0006](0006-advice-beyond-the-typical-case.md) | Advice for people beyond the typical case        | Accepted |
+| [0007](0007-decisions-and-enough.md)           | Decisions, enough, and a range                   | Accepted |
 
 ## Rules
 

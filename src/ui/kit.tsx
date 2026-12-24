@@ -1,5 +1,5 @@
 import * as Dialog from '@radix-ui/react-dialog';
-import { ChevronRight, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, ChevronRight, X, type LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
 import { useStore } from '../state/store';
 import { navigate } from './route';
@@ -29,6 +29,27 @@ export function Card({ children, className = '' }: { children: ReactNode; classN
     <section className={`rounded-2xl bg-card p-4 shadow-card ring-1 ring-border/60 ${className}`}>
       {children}
     </section>
+  );
+}
+
+/** Extra detail on request. Open from the start where there is room for it. */
+export function Details({
+  title,
+  open = false,
+  children,
+}: {
+  title: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <details open={open}>
+      <summary className="flex min-h-[44px] cursor-pointer items-center justify-between gap-2 font-semibold text-primary">
+        {title}
+        <ChevronDown aria-hidden className="chevron h-5 w-5 shrink-0 transition-transform" />
+      </summary>
+      <div className="pt-1">{children}</div>
+    </details>
   );
 }
 

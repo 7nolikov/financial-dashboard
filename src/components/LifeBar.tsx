@@ -1,4 +1,5 @@
 import type { Case, Plan } from '../engine';
+import { workSpan } from '../state/trial';
 import { years } from '../ui/format';
 
 /**
@@ -18,7 +19,8 @@ export function LifeBar({
   const from = results.ageMonths;
   const to = Math.max(from + 1, plan.planningAge * 12);
   const at = (month: number) => Math.min(100, Math.max(0, ((month - from) / (to - from)) * 100));
-  const retire = at(plan.retirementAge * 12);
+  const work = workSpan(plan);
+  const [workFrom, retire] = work ? [at(work.from), at(work.to)] : [0, 0];
   const gap = results.shortfalls[0];
   const gapAt = gap ? at(gap.startAgeMonths) : null;
   /** Labels need room: 14% of the bar is about 40 px on the smallest phone. */
@@ -27,7 +29,10 @@ export function LifeBar({
   return (
     <div aria-hidden className={compact ? 'mt-2' : 'mt-4'}>
       <div className="relative h-3 overflow-hidden rounded-full bg-primary/35">
-        <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${retire}%` }} />
+        <div
+          className="absolute inset-y-0 bg-primary"
+          style={{ left: `${workFrom}%`, width: `${retire - workFrom}%` }}
+        />
         {results.shortfalls.map((s) => (
           <div
             key={s.startAgeMonths}
@@ -51,7 +56,7 @@ export function LifeBar({
         )}
         {fits(retire, gapAt === null ? [0, 100] : [0, 100, gapAt]) && (
           <span className="absolute -translate-x-1/2" style={{ left: `${retire}%` }}>
-            {plan.retirementAge}
+            {work && years(work.to)}
           </span>
         )}
         <span className="absolute right-0">{plan.planningAge}</span>

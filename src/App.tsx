@@ -11,8 +11,6 @@ import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { evaluate } from './engine';
 import { BalancesEditor, HomeEditor, ItemEditor, SettingsEditor } from './screens/Editor';
-import { Examples } from './screens/Examples';
-import { Help, Menu, Share } from './screens/Extras';
 import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
 import { Start } from './screens/Start';
@@ -25,7 +23,7 @@ import { planFromHash } from './state/transfer';
 import { Button, Notice, Sheet } from './ui/kit';
 import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
 
-/** Loaded right after the first screen, so that screen stays small and the tab opens at once. */
+/** Loaded right after the first screen, so that screen stays small and the rest opens at once. */
 const loadWhatIf = () => import('./screens/WhatIf');
 const WhatIf = lazy(() => loadWhatIf().then((m) => ({ default: m.WhatIf })));
 
@@ -57,6 +55,13 @@ function usePlanLinks() {
   }, []);
 }
 
+const loadExamples = () => import('./screens/Examples');
+const Examples = lazy(() => loadExamples().then((m) => ({ default: m.Examples })));
+const loadExtras = () => import('./screens/Extras');
+const Menu = lazy(() => loadExtras().then((m) => ({ default: m.Menu })));
+const Share = lazy(() => loadExtras().then((m) => ({ default: m.Share })));
+const Help = lazy(() => loadExtras().then((m) => ({ default: m.Help })));
+
 type View = { tab?: Tab; title: string; parent: string; body: ReactNode };
 
 function useSheet(parts: string[]): View | null {
@@ -78,7 +83,7 @@ function useSheet(parts: string[]): View | null {
     const { add, edit } = ENTITY[name];
     const key = decodeURIComponent(id);
     return view(
-      key === 'new' ? add : edit,
+      key === 'new' ? add : key === 'new-pension' ? 'Add state pension' : edit,
       <ItemEditor key={`${name}/${key}`} plan={plan} list={name} id={key} />,
     );
   }
@@ -93,8 +98,10 @@ function useSheet(parts: string[]): View | null {
 function Shell() {
   usePlanLinks();
   useEffect(() => {
-    // Offline before the first download: the tab tries again when it is opened.
+    // Offline before the first download: each tries again when it is opened.
     loadWhatIf().catch(() => undefined);
+    loadExtras().catch(() => undefined);
+    loadExamples().catch(() => undefined);
   }, []);
   const path = usePath();
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -191,7 +198,7 @@ function Shell() {
 
       {sheet ? (
         <Sheet key={path} title={sheet.title} onClose={() => goBack(sheet.parent)}>
-          {sheet.body}
+          <Suspense fallback={null}>{sheet.body}</Suspense>
         </Sheet>
       ) : (
         wide &&

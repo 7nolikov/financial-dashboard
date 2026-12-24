@@ -1,7 +1,7 @@
-import { BookOpen, Download, FolderOpen, Share2, Users } from 'lucide-react';
+import { BookOpen, CalendarPlus, Download, FolderOpen, Share2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { exportPlan, withUndo } from '../components/actions';
+import { exportPlan, remind, withUndo } from '../components/actions';
 import type { Plan } from '../engine';
 import { DAMAGED_KEY, V1_BACKUP_KEY, useStore } from '../state/store';
 import { appURL, download, planFromFile, planLink } from '../state/transfer';
@@ -19,7 +19,7 @@ export function Menu({ plan }: { plan: Plan | null }) {
       toast.error('This file is not a plan saved from this app. Nothing was changed.');
       return;
     }
-    withUndo('Plan imported.', () => setPlan(imported.plan, { checkIns: imported.checkIns }));
+    withUndo('Plan imported.', () => setPlan(imported.plan, imported));
     navigate('/', { replace: true });
   };
 
@@ -55,6 +55,21 @@ export function Menu({ plan }: { plan: Plan | null }) {
             }}
           />
         </label>
+        {plan && (
+          <button
+            type="button"
+            onClick={remind}
+            className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
+          >
+            <IconBadge icon={CalendarPlus} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">Remind me to check in</span>
+              <span className="block text-sm text-muted-foreground">
+                A calendar file, every 6 months. It says nothing about your money
+              </span>
+            </span>
+          </button>
+        )}
         <RowLink to="/share" icon={Share2} title="Share" detail="The app, or a link to your plan" />
         <RowLink
           to="/examples"
@@ -213,7 +228,8 @@ export function Help() {
             points less, prices rise 1 point faster). We chose that test; it is not a probability.
           </li>
           <li>
-            <strong>Tight:</strong> it lasts if things go as expected, but not in the cautious case.
+            <strong>On track:</strong> it lasts if things go as expected, but not in the cautious
+            case.
           </li>
           <li>
             <strong>Nearly there:</strong> it falls short by no more than a year of spending.
@@ -221,12 +237,23 @@ export function Help() {
           <li>
             <strong>Falls short:</strong> more than that is missing.
           </li>
+          <li>
+            <strong>Pension missing:</strong> it falls short after work ends, and no state pension
+            is entered.
+          </li>
+          <li>
+            <strong>If it works out:</strong> it lasts only with decisions you have not carried out
+            yet.
+          </li>
         </ul>
       </section>
       <section>
         <h2>What if</h2>
         <ul>
-          <li>Every change is calculated with the same rules as your plan. Nothing is saved.</li>
+          <li>
+            Every change is calculated with the same rules as your plan. Nothing is saved until you
+            keep it.
+          </li>
           <li>
             Suggested changes are the smallest that reach the goal in this calculation, in steps of
             €10 or one year. They compare options and do not know your situation.
@@ -243,8 +270,11 @@ export function Help() {
       <section>
         <h2>Your next step</h2>
         <p>
+          What you decide is counted in the result, which also says how long money lasts without it.
           The order is fixed: a monthly deficit or having no pay, one month of buffer, debt that
-          costs 8% or more, your full buffer, a missing state pension, and then the long run.
+          costs 8% or more, your full buffer, a missing state pension, and then the long run. A step
+          you have decided on is not repeated. Suggestions stop at 20% less spending, working until
+          70 and €500 more a month, all steps together. If that is not enough, we say so.
         </p>
       </section>
       <section>
@@ -290,7 +320,10 @@ export function Help() {
         <h2>What it cannot tell you</h2>
         <ul>
           <li>Tax changes, benefits, illness, divorce and changing loan rates are not included.</li>
-          <li>Retiring earlier usually lowers your state pension. Change the amount yourself.</li>
+          <li>
+            Changing your retirement age in My plan leaves your state pension as you entered it.
+            What if lowers it for you.
+          </li>
           <li>Real returns go up and down. Bad early years hurt more than a smooth line shows.</li>
           <li>It plans for one person. For a couple, enter your shared totals with care.</li>
         </ul>

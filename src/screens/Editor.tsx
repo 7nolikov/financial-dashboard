@@ -16,6 +16,7 @@ import {
   type SettingsName,
 } from '../components/entities';
 import { amountKey, dueEvents, estimateOwed, type DueEvent } from '../state/balances';
+import { describeDecision, withdraw } from '../state/decisions';
 import { currentMonth } from '../state/clock';
 import { saveBalances, useStore, type ListName, type Lists } from '../state/store';
 import { changeSpending, facts } from '../state/trial';
@@ -24,6 +25,7 @@ import { Form } from '../ui/form';
 import { money, monthName } from '../ui/format';
 import { Button } from '../ui/kit';
 import { goBack } from '../ui/route';
+import { hasPension } from '../state/next-steps';
 
 const close = () => goBack('/plan');
 const ageNow = (plan: Plan) => Math.floor(monthsBetween(plan.birthDate, plan.asOf) / 12);
@@ -145,17 +147,39 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
     then: monthsBetween(plan.birthDate, plan.asOf),
     now: monthsBetween(plan.birthDate, today),
   };
+  const decisions = useStore((s) => s.decisions);
+  const later = plan.asOf !== today;
+  const open = later
+    ? decisions.flatMap((d, i) => (d.done ? [] : [{ d, key: `decision-${i}` }]))
+    : [];
+  // Asked are the amounts of real life, so an intended cut is not in them yet.
+  const cuts = open.filter(({ d }) => d.kind === 'spend');
+  const actual = cuts.reduce((p, { d }) => withdraw(p, d), plan);
+  const jobOf = (id: string) =>
+    open.find(({ d }) => (d.kind === 'job' || d.kind === 'earn') && d.ref === id);
+
   const amounts =
     plan.asOf === today
       ? []
       : (['income', 'expense'] as const).flatMap((kind) =>
-          (kind === 'income' ? plan.incomes : plan.expenses)
+          (kind === 'income' ? plan.incomes : actual.expenses)
             .filter((f) => f.frequency !== 'once' && (f.toAge ?? Infinity) * 12 > ages.now)
             .map((f) => ({ key: amountKey(kind, f.id), kind, flow: f })),
         );
   const firstOf = (kind: string) => amounts.find((a) => a.kind === kind)?.key;
 
   const fields: Field[] = [
+    ...open.map(({ d, key }, i): Field => ({
+      name: key,
+      label: describeDecision(d),
+      type: 'select',
+      options: [
+        { value: 'planned', label: 'Not yet' },
+        { value: 'done', label: 'Yes, done' },
+        { value: 'dropped', label: 'I changed my mind' },
+      ],
+      heading: i === 0 ? 'Did it work out?' : undefined,
+    })),
     ...due.map((e): Field => ({
       name: e.key,
       label: `Already happened: ${e.label} (${money(e.amount)})`,
@@ -166,7 +190,7 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       name: 'cash',
       label: 'Cash and current accounts',
       type: 'money',
-      heading: amounts.length ? 'What you have now' : undefined,
+      heading: later ? 'What you have now' : undefined,
     },
     ...plan.investments.map((i): Field => ({ name: i.id, label: i.label, type: 'money' })),
     ...plan.debts.flatMap((d): Field[] => {
@@ -189,16 +213,25 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       name: key,
       label: `${flow.label}, ${flow.frequency === 'yearly' ? 'a year' : 'a month'}`,
       type: 'money',
+      ...(kind === 'income' && jobOf(flow.id)
+        ? { when: (draft: Draft) => draft[jobOf(flow.id)!.key] === 'done' }
+        : {}),
       heading:
         key !== firstOf(kind)
           ? undefined
           : kind === 'income'
             ? 'What comes in now'
             : 'What you spend now',
-      hint: `Was ${money(flow.amount)} in ${monthName(plan.asOf)}.`,
+      hint:
+        kind === 'income' && jobOf(flow.id)
+          ? `You planned ${money(flow.amount)}.`
+          : kind === 'expense' && cuts.length > 0
+            ? `Was ${money(flow.amount)} in ${monthName(plan.asOf)}, before you decided to spend less.`
+            : `Was ${money(flow.amount)} in ${monthName(plan.asOf)}.`,
     })),
   ];
   const initial: Draft = {
+    ...Object.fromEntries(open.map(({ key }) => [key, 'planned'])),
     ...Object.fromEntries(due.map((e) => [e.key, e.overdue])),
     cash: String(Math.round(plan.cash)),
     ...Object.fromEntries(plan.investments.map((i) => [i.id, String(Math.round(i.balance))])),
@@ -219,17 +252,48 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       initial={initial}
       onSave={(v) => {
         const { cash, home: homeValue, ...rest } = v;
-        saveBalances({
-          cash: cash as number,
-          byId: Object.fromEntries(
-            Object.entries(rest).filter((e): e is [string, number] => typeof e[1] === 'number'),
-          ),
-          amounts: Object.fromEntries(
-            amounts.flatMap(({ key }) => (typeof v[key] === 'number' ? [[key, v[key]]] : [])),
-          ),
-          ...(typeof homeValue === 'number' ? { home: homeValue } : {}),
-          done: new Set(due.filter((e) => v[e.key] === true).map((e) => e.key)),
-        });
+        const fate = (key: string) => v[key];
+        const dropped = open.filter(({ key }) => fate(key) === 'dropped').map(({ d }) => d);
+        // Untouched spending keeps following the decision; anything typed is what is true now.
+        const typed = amounts.some(
+          ({ key, kind, flow }) => kind === 'expense' && v[key] !== flow.amount,
+        );
+        const stillToCut = typed
+          ? cuts
+              .filter(({ key }) => fate(key) === 'planned')
+              .reduce((total, { d }) => total + d.amount, 0)
+          : 0;
+        saveBalances(
+          {
+            cash: cash as number,
+            byId: Object.fromEntries(
+              Object.entries(rest).filter((e): e is [string, number] => typeof e[1] === 'number'),
+            ),
+            amounts: Object.fromEntries(
+              amounts.flatMap(({ key, kind, flow }) =>
+                typeof v[key] === 'number' && (kind === 'expense' ? typed : v[key] !== flow.amount)
+                  ? [[key, v[key]]]
+                  : [],
+              ),
+            ),
+            ...(typeof homeValue === 'number' ? { home: homeValue } : {}),
+            done: new Set(due.filter((e) => v[e.key] === true).map((e) => e.key)),
+          },
+          decisions
+            .map((d, i) => ({
+              ...d,
+              done:
+                d.done ||
+                fate(`decision-${i}`) === 'done' ||
+                (d.kind === 'buffer' && (cash as number) >= d.amount) ||
+                (d.kind === 'pension' && hasPension(plan)),
+            }))
+            .filter((_, i) => fate(`decision-${i}`) !== 'dropped'),
+          {
+            before: (p) => dropped.reduceRight(withdraw, p),
+            after: (p) => (stillToCut > 0 ? changeSpending(p, -stillToCut) : p),
+          },
+        );
         onDone();
       }}
     />
