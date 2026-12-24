@@ -70,7 +70,7 @@ test('a half-finished start continues where it stopped', async ({ page }) => {
   await expect(page.getByLabel('Monthly take-home pay')).toBeVisible();
 });
 
-test('five answers give a result that fits the first screen (M2, M3)', async ({ page }) => {
+test('the first answers give a result that fits the first screen (M2, M3)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -101,6 +101,59 @@ test('hand-checked result: €120,000 covers a €500 gap for 20 years (R8)', as
   await openDetails(page, 'Money each month, buffer and debt');
   await expect(page.getByText('From savings each month')).toBeVisible();
   await expect(page.getByText('€500', { exact: true })).toBeVisible();
+});
+
+test('a mortgage named at the start ends, and is not counted twice', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Start my plan' }).click();
+  const next = () => page.getByRole('button', { name: 'Next' }).click();
+  await page.getByLabel('Date of birth').fill('1986-05-20');
+  await next();
+  await page.getByLabel('Monthly take-home pay').fill('2800');
+  await page.getByLabel('Extra pay in a year').fill('2800');
+  await next();
+  await page.getByLabel('Monthly spending').fill('2400');
+  await next();
+  await page.getByLabel('Savings').fill('9000');
+  await next();
+  await page.getByLabel('Monthly state pension').fill('1400');
+  await page.getByLabel('Age you stop working').fill('30');
+  await next();
+  await expect(page.getByText(/enter 40 or more|age at which you will stop/i)).toBeVisible();
+  await page.getByLabel('Age you stop working').fill('67');
+  await next();
+  await page.getByLabel('A mortgage, a loan or card debt').check();
+  await page.getByLabel('Amount still owed').fill('150000');
+  await page.getByLabel('Yearly interest rate').fill('3,5');
+  await page.getByLabel('Monthly payment').fill('3000');
+  await page.getByRole('button', { name: 'Show my result' }).click();
+  await expect(page.getByText(/cannot be part of it/)).toBeVisible();
+  await page.getByLabel('Monthly payment').fill('900');
+  await page.getByRole('button', { name: 'Show my result' }).click();
+
+  await expect(page.getByTestId('money-lasts')).toHaveText('past age 95');
+  await expect(page.getByText('First estimate')).toBeVisible();
+  const plan = await savedPlan(page);
+  expect(plan.expenses).toMatchObject([{ amount: 1500 }]);
+  expect(plan.debts).toMatchObject([{ balance: 150000, rate: 0.035, payment: 900 }]);
+});
+
+test('work after retirement is refused as pay, instead of silently not counting', async ({
+  page,
+}) => {
+  await startPlan(page);
+  await page.goto('./#/plan/incomes/new');
+  await page.getByLabel('Name').fill('Part-time');
+  await page.getByRole('textbox', { name: /^Amount/ }).fill('500');
+  await page.getByText('More options').click();
+  await page.getByLabel('Starts at age').fill('67');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/stops when you retire at 67/)).toBeVisible();
+  await page.getByLabel('Type').selectOption('other');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect
+    .poll(async () => (await savedPlan(page)).incomes.at(-1))
+    .toMatchObject({ kind: 'other', fromAge: 67 });
 });
 
 test('answers survive leaving in the middle', async ({ page }) => {
@@ -381,7 +434,7 @@ test('no sideways scroll on any screen (M1, U6)', async ({ page }) => {
 test('text at 200% stays inside the screen (M11)', async ({ page }) => {
   test.skip(!isPhone(page), 'the narrowest layout is the hard case');
   await startPlan(page);
-  for (const screen of [...allScreens, '#/start/5']) {
+  for (const screen of [...allScreens, '#/start/5', '#/start/6']) {
     await page.goto(`./${screen}`);
     await page.evaluate(() => {
       document.documentElement.style.fontSize = '32px';
@@ -396,7 +449,13 @@ test('the keyboard does not hide the focused field (M6)', async ({ page }) => {
   test.skip(!isPhone(page), 'on-screen keyboards belong to phones');
   await startPlan(page);
   const { width, height } = page.viewportSize()!;
-  for (const screen of ['#/plan/incomes/new', '#/plan/debts/new', '#/plan/home', '#/start/5']) {
+  for (const screen of [
+    '#/plan/incomes/new',
+    '#/plan/debts/new',
+    '#/plan/home',
+    '#/start/5',
+    '#/start/6',
+  ]) {
     await page.goto(`./${screen}`);
     await expect(page.locator('form')).toBeVisible();
     const more = page.locator('form details > summary');
@@ -437,7 +496,7 @@ test('targets are at least 44 px high (M4)', async ({ page }) => {
 test('meets automated WCAG 2.2 AA checks (U5)', async ({ page }) => {
   test.setTimeout(60_000);
   await startPlan(page);
-  for (const screen of [...allScreens, '#/start/5']) {
+  for (const screen of [...allScreens, '#/start/5', '#/start/6']) {
     await page.goto(`./${screen}`);
     const { violations } = await new AxeBuilder({ page })
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])

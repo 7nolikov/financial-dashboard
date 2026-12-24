@@ -53,7 +53,7 @@ const FIELDS: Record<ListName, Field[]> = {
       options: [
         { value: 'employment', label: 'Work (stops when you retire)' },
         { value: 'pension', label: 'State pension' },
-        { value: 'other', label: 'Other (benefits, rent received…)' },
+        { value: 'other', label: 'Other (benefits, rent, work after retiring…)' },
       ],
     },
     { ...flowFields[1]!, hint: 'After tax.' },
@@ -215,6 +215,7 @@ export function checkItem(
   values: Values,
   ageNow: number,
   everyday = Infinity,
+  retirementAge = Infinity,
 ): Errors {
   const errors: Errors = {};
   const order = (from: string, to: string) => {
@@ -227,6 +228,14 @@ export function checkItem(
     const once = n(values['onceAge']);
     if (once !== undefined && once < ageNow) errors['onceAge'] = `Enter ${ageNow} or more.`;
     if (n(values['amount']) === 0) errors['amount'] = 'Enter more than 0.';
+    // Pay stops at retirement, so work after it would be saved and never counted.
+    if (values['kind'] === 'employment') {
+      const from = once ?? n(values['fromAge']) ?? ageNow;
+      if (from >= retirementAge || (n(values['toAge']) ?? 0) > retirementAge) {
+        errors['kind'] =
+          `Pay of this type stops when you retire at ${retirementAge}. For work after that, choose “Other”.`;
+      }
+    }
   }
   if (list === 'investments') order('contributeFromAge', 'contributeToAge');
   if (list === 'debts') {

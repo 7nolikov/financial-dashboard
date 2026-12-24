@@ -1,64 +1,9 @@
-import type { Plan } from '../engine';
 import { currentMonth } from '../state/clock';
-import { useStore, type StartDraft } from '../state/store';
-import { DEFAULTS, newId } from '../state/validate';
-import { readDraft } from '../ui/draft';
+import { useStore } from '../state/store';
 import { Form } from '../ui/form';
 import { Button } from '../ui/kit';
 import { goBack, navigate } from '../ui/route';
-import { PREFILLED, STEPS } from './start-steps';
-
-function buildPlan(draft: StartDraft): Plan | null {
-  const { values: v, errors } = readDraft(
-    STEPS.flatMap((s) => s.fields),
-    draft,
-  );
-  if (Object.keys(errors).length) return null;
-  const pay = v['pay'] as number;
-  const spending = v['spending'] as number;
-  const pension = (v['pension'] as number | undefined) ?? 0;
-  return {
-    asOf: currentMonth(),
-    birthDate: v['birthDate'] as string,
-    retirementAge: v['retirementAge'] as number,
-    planningAge: DEFAULTS.planningAge,
-    inflation: DEFAULTS.inflation,
-    cash: v['savings'] as number,
-    cashRate: DEFAULTS.cashRate,
-    bufferTarget: DEFAULTS.bufferTarget,
-    incomes: [
-      ...(pay > 0
-        ? [
-            {
-              id: newId(),
-              label: 'Pay',
-              amount: pay,
-              frequency: 'monthly',
-              kind: 'employment',
-            } as const,
-          ]
-        : []),
-      ...(pension > 0
-        ? [
-            {
-              id: newId(),
-              label: 'State pension',
-              amount: pension,
-              frequency: 'monthly',
-              kind: 'pension',
-              fromAge: v['pensionAge'] as number,
-            } as const,
-          ]
-        : []),
-    ],
-    expenses:
-      spending > 0
-        ? [{ id: newId(), label: 'Living costs', amount: spending, frequency: 'monthly' }]
-        : [],
-    investments: [],
-    debts: [],
-  };
-}
+import { buildPlan, PREFILLED, STEPS } from './start-steps';
 
 export function Start({ step }: { step: number }) {
   const saved = useStore((s) => s.startDraft);
@@ -95,7 +40,7 @@ export function Start({ step }: { step: number }) {
         keepUnsaved={false}
         fields={current.fields}
         initial={draft}
-        check={current.check}
+        check={(v) => current.check?.(v, draft) ?? {}}
         submitLabel={step === STEPS.length ? 'Show my result' : 'Next'}
         onChange={(d) => setStartDraft({ ...draft, ...d })}
         onSave={(_, d) => {
@@ -105,7 +50,7 @@ export function Start({ step }: { step: number }) {
             navigate(`/start/${step + 1}`);
             return;
           }
-          const plan = buildPlan(all);
+          const plan = buildPlan(all, currentMonth());
           if (!plan) {
             // An earlier answer is missing, for example after opening a late step directly.
             navigate('/start/1');

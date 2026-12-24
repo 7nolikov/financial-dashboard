@@ -12,8 +12,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { evaluate } from './engine';
 import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
-import { Start } from './screens/Start';
-import { nextStep } from './screens/start-steps';
+import { nextStep, STEPS } from './screens/start-steps';
 import { Welcome } from './screens/Welcome';
 import { currentMonth } from './state/clock';
 import { useShown } from './state/shown';
@@ -54,6 +53,8 @@ function usePlanLinks() {
   }, []);
 }
 
+const loadStart = () => import('./screens/Start');
+const Start = lazy(() => loadStart().then((m) => ({ default: m.Start })));
 const loadEditor = () => import('./screens/Editor');
 const BalancesEditor = lazy(() => loadEditor().then((m) => ({ default: m.BalancesEditor })));
 const HomeEditor = lazy(() => loadEditor().then((m) => ({ default: m.HomeEditor })));
@@ -103,6 +104,7 @@ function Shell() {
   usePlanLinks();
   useEffect(() => {
     // Offline before the first download: each tries again when it is opened.
+    loadStart().catch(() => undefined);
     loadEditor().catch(() => undefined);
     loadWhatIf().catch(() => undefined);
     loadExtras().catch(() => undefined);
@@ -144,14 +146,17 @@ function Shell() {
     <Welcome />
   );
 
-  const step = parts[0] === 'start' ? Math.min(5, Math.max(1, Number(parts[1]) || 1)) : null;
+  const step =
+    parts[0] === 'start' ? Math.min(STEPS.length, Math.max(1, Number(parts[1]) || 1)) : null;
   const tabBody = tab === 'plan' && active && !waiting ? <PlanScreen /> : null;
   const tabTitle =
     tab === 'plan' && preview?.summary ? 'Example plan' : TABS.find((t) => t.id === tab)!.label;
 
   const main =
     step !== null ? (
-      <Start step={step} />
+      <Suspense fallback={null}>
+        <Start step={step} />
+      </Suspense>
     ) : wide || !tabBody ? (
       result
     ) : (
@@ -226,7 +231,7 @@ function StartBar() {
     <div className="safe-x shrink-0 border-t border-border bg-card">
       <div className="flex flex-wrap items-center justify-center gap-x-4 px-4 py-2.5">
         <p className="hidden text-sm text-muted-foreground sm:block">
-          Five questions. No account. Saved only in this browser.
+          Six questions. No account. Saved only in this browser.
         </p>
         <Button
           className="w-full sm:w-auto"

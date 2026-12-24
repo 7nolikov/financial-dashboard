@@ -13,7 +13,7 @@ import { useStore } from '../state/store';
 import { asThingsAre, pending } from '../state/decisions';
 import { hasPension } from '../state/next-steps';
 import { isLong, lastsUntil, missingAt } from '../state/lasts';
-import { shortAt } from '../state/trial';
+import { facts, shortAt } from '../state/trial';
 import { verdict, type Verdict } from '../state/verdict';
 import { DEFAULTS, type CheckIn, type Decision } from '../state/validate';
 import { duration, money, monthName, roughMoney, years } from '../ui/format';
@@ -54,11 +54,14 @@ export function Headline({
   evaluation,
   since,
   decisions,
+  rough,
 }: {
   plan: Plan;
   evaluation: Evaluation;
   since?: CheckIn;
   decisions: Decision[];
+  /** Only the first questions are answered so far. */
+  rough: boolean;
 }) {
   const euros = useStore((s) => s.euros);
   const { expected, cautious } = evaluation;
@@ -78,6 +81,19 @@ export function Headline({
   const now = expected.results.ageMonths;
   const answer = lastsUntil(gap?.startAgeMonths, now, goal);
   const missing = (month: number) => missingAt(expected.points, month - now, euros);
+
+  /** What the answer leaves out, where leaving it out can change the answer. */
+  const notes = [
+    gap &&
+      state !== 'noPension' &&
+      !hasPension(plan) &&
+      'No state pension is entered, so it counts as 0.',
+    gap && facts(plan).betweenJobs && 'This assumes that you find no new job.',
+    plan.home &&
+      plan.home.sellAge === undefined &&
+      reached !== 'holds' &&
+      'Your home is not counted as money to spend.',
+  ].filter(Boolean);
 
   if (state === 'unknown') {
     return (
@@ -145,9 +161,10 @@ export function Headline({
             cautious={cautiousGap?.startAgeMonths}
           />
         )}
-        {gap && state !== 'noPension' && !hasPension(plan) && (
-          <p className="text-sm text-muted-foreground">
-            No state pension is entered, so it counts as 0.
+        {notes.length > 0 && <p className="text-sm text-muted-foreground">{notes.join(' ')}</p>}
+        {rough && (
+          <p className="!-mb-3 !mt-0 text-sm">
+            <strong>First estimate.</strong> <TextLink to="/plan">Add what is missing</TextLink>
           </p>
         )}
         {since && <Progress since={since} evaluation={evaluation} goal={goal} />}

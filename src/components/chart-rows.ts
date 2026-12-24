@@ -44,14 +44,22 @@ export function chartRows(
 }
 
 /**
- * The same rows as a line to draw: one value a year with straight lines between, so
- * pay or bills that come once a year do not turn it into a saw. Real jumps stay sharp.
+ * The line to draw. Money that comes or goes once a year would turn it into a saw, so then
+ * it joins one value a year, plus every month in which something changes. Without such
+ * amounts the line is the figures themselves.
  */
-export function drawnRows(rows: Row[], events: LifeEvent[], gaps: Shortfall[]): Row[] {
+export function drawnRows(
+  rows: Row[],
+  events: LifeEvent[],
+  gaps: Shortfall[],
+  yearly: boolean,
+): Row[] {
+  if (!yearly) return rows;
   const now = rows[0]!.ageMonths;
   const end = rows.length - 1;
   const keep = new Set([0, end]);
   for (let i = 12; i < end; i += 12) keep.add(i);
+  for (const e of events) if (e.ageMonths - now > 0) keep.add(Math.min(end, e.ageMonths - now));
   const sharp = [
     ...events.filter((e) => e.jump).map((e) => e.ageMonths),
     ...gaps.flatMap((s) => [s.startAgeMonths, s.startAgeMonths + s.months]),

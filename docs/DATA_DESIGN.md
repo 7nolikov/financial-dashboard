@@ -40,6 +40,9 @@ tests.
 | Average old-age pension | €1,440 a month (2023) | [Eurostat, Pension expenditure and beneficiaries](https://ec.europa.eu/eurostat/statistics-explained/index.php/Social_protection_statistics_-_pension_expenditure_and_pension_beneficiaries): €17,327 a year per beneficiary in the EU, **before tax** |
 | Price rises             | 2% a year             | [European Central Bank target](https://www.ecb.europa.eu/mopo/strategy/pricestab/html/index.en.html)                                                                                                                                                   |
 
+The pay figure was checked on 2026-12-24 against Eurostat's dataset `earn_nt_net` (EU27, single without children, 100%
+of the average wage, 2025: €29,953.62). Some news articles quote a different figure for the same year.
+
 All other amounts in `src/state/examples.ts` are round illustrations, not statistics, and the app says so.
 Do not adjust an example to make its result more dramatic.
 

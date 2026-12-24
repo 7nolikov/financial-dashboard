@@ -64,7 +64,11 @@ export function Chart({
 
   const events = useMemo(() => lifeEvents(plan, expected), [plan, expected]);
   const all = useMemo(() => chartRows(evaluation, before, euros), [evaluation, before, euros]);
-  const line = useMemo(() => drawnRows(all, events, shortfalls), [all, events, shortfalls]);
+  const yearly = [...plan.incomes, ...plan.expenses].some((f) => f.frequency === 'yearly');
+  const line = useMemo(
+    () => drawnRows(all, events, shortfalls, yearly),
+    [all, events, shortfalls, yearly],
+  );
 
   const canShowRetirement = retirement - now >= 12;
   const count =

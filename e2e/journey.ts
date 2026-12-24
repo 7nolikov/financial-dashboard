@@ -36,6 +36,7 @@ export async function enterPlan(page: Page, plan: Plan) {
     await page.getByLabel('Age the pension starts').fill(String(pension.fromAge));
   } else await page.getByLabel("I don't know").check();
   await page.getByLabel('Age you stop working').fill(String(plan.retirementAge));
+  await next();
   await page.getByRole('button', { name: 'Show my result' }).click();
   await expect(page.getByTestId('next-step')).toBeVisible();
 

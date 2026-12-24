@@ -10,16 +10,25 @@ const chart = (p: Plan) => {
   const e = evaluate(p);
   const gaps = e.expected.results.shortfalls;
   const rows = chartRows(e, undefined, 'today');
-  return { e, gaps, rows, line: drawnRows(rows, lifeEvents(p, e.expected), gaps) };
+  const yearly = [...p.incomes, ...p.expenses].some((f) => f.frequency === 'yearly');
+  return { e, gaps, rows, yearly, line: drawnRows(rows, lifeEvents(p, e.expected), gaps, yearly) };
 };
 
 describe.each(PEOPLE)('the chart of $who', ({ plan: p }) => {
-  const { rows, line, gaps } = chart(p);
+  const { rows, line, gaps, yearly } = chart(p);
   it('never shows money below zero, and marks every month without it (W13)', () => {
     for (const r of [...rows, ...line]) {
       expect(Math.min(r.spendable, r.cautious)).toBeGreaterThanOrEqual(0);
     }
     expect(rows.filter((r) => r.short).length).toBe(gaps.reduce((n, s) => n + s.months, 0));
+  });
+  it('draws the real figures, also at the peak (W17)', () => {
+    const top = Math.max(...rows.map((r) => r.spendable), 1000);
+    const off = Math.max(...rows.map((r, i) => Math.abs(r.spendable - line[i]!.spendable)));
+    // Only a yearly amount is smoothed, by no more than about that amount.
+    const amounts = [...p.incomes, ...p.expenses].filter((f) => f.frequency === 'yearly');
+    expect(off).toBeLessThanOrEqual(yearly ? Math.max(...amounts.map((f) => f.amount)) : 0);
+    expect(Math.max(...line.map((r) => r.spendable))).toBeGreaterThan(top * 0.95 - 1000);
   });
   it('draws a line that starts and ends on the real figures', () => {
     expect(line).toHaveLength(rows.length);

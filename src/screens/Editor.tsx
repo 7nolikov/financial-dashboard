@@ -54,7 +54,7 @@ export function ItemEditor({ plan, list, id }: { plan: Plan; list: ListName; id:
             ? NEW_PENSION
             : { ...newItemDraft(list), ...(newDebt ? { inSpending: rough } : {}) }
       }
-      check={(v) => checkItem(list, v, ageNow(plan), everyday)}
+      check={(v) => checkItem(list, v, ageNow(plan), everyday, plan.retirementAge)}
       onSave={({ inSpending, ...v }) => {
         if (inSpending === true) {
           const { expenses } = changeSpending(plan, -(v['payment'] as number));

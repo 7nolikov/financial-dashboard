@@ -30,6 +30,7 @@ export async function startPlan(page: Page, answers: Answers = {}, hasResult = t
   await page.getByRole('button', { name: 'Next' }).click();
   if (a.pension === undefined) await page.getByLabel("I don't know").check();
   else await page.getByLabel('Monthly state pension').fill(a.pension);
+  await page.getByRole('button', { name: 'Next' }).click();
   await page.getByRole('button', { name: 'Show my result' }).click();
   if (hasResult) await expect(page.getByTestId('money-lasts')).toBeVisible();
 }

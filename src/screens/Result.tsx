@@ -14,13 +14,14 @@ import { useStore } from '../state/store';
 import { facts } from '../state/trial';
 import type { Decision } from '../state/validate';
 import { duration, money, monthName, percent, roughMoney, years } from '../ui/format';
-import { Button, Card, Details, IconBadge, Notice, RowLink, TextLink } from '../ui/kit';
+import { Button, Card, Details, IconBadge, Notice, TextLink } from '../ui/kit';
 import { navigate, useMediaQuery } from '../ui/route';
 
 export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
   const { preview, hasPlan } = useShown();
   const wide = useMediaQuery('(min-width: 1024px)');
   const decisions = useStore((s) => s.decisions);
+  const rough = useStore((s) => s.rough);
   const lastCheckIn = useStore((s) => s.checkIns.at(-1));
   const { results } = evaluation.expected;
   const known = outlook(plan, evaluation) !== 'unknown';
@@ -34,6 +35,7 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
           evaluation={evaluation}
           since={preview ? undefined : lastCheckIn}
           decisions={preview ? NONE : decisions}
+          rough={rough && !preview}
         />
         <NextSteps plan={plan} evaluation={evaluation} />
         {!preview && <Decisions plan={plan} />}
@@ -173,9 +175,6 @@ function Answer({
 
 function Answers({ plan, results: r, wide }: { plan: Plan; results: Results; wide: boolean }) {
   const euros = useStore((s) => s.euros);
-  const isRough = useStore((s) => s.rough);
-  const { preview } = useShown();
-  const rough = isRough && !preview;
   const { monthlyMargin: margin, bufferMonths: buffer, debtFree, retirement } = r;
   const { saving, working, stopsSoon, deficit } = facts(plan);
   const overspends = working && deficit >= 1;
@@ -256,13 +255,6 @@ function Answers({ plan, results: r, wide }: { plan: Plan; results: Results; wid
           )}
         </div>
       </Details>
-      {rough && (
-        <Details title="Make this estimate exact">
-          <RowLink to="/plan/debts/new" title="Add a debt" detail="A loan, a mortgage or a card" />
-          <RowLink to="/plan/home" title="Add your home" />
-          <RowLink to="/plan/investments/new" title="Add investments or a workplace pension" />
-        </Details>
-      )}
     </Card>
   );
 }

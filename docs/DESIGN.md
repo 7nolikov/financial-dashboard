@@ -46,8 +46,8 @@ engine type and in `src/state/validate.ts`.
 
 The three hues pass a check for colour-blind separation (lowest difference 16.4) and 3:1 contrast on white.
 Re-check them before changing any. Red is reserved for a shortfall.
-Money never goes below zero: a shortage is a red zone with what is missing a month. The line is drawn from one
-value a year plus every real jump; the figures beside it are exact. Important dates are named under the chart
+Money never goes below zero: a shortage is a red zone with what is missing a month. The line is
+the figures themselves; only a plan with yearly amounts is smoothed, so that it does not look like a saw. Important dates are named under the chart
 (see [ADR-0008](adr/0008-clearer-result-and-chart.md)). Values are available by touch, by slider
 and as a table.
 

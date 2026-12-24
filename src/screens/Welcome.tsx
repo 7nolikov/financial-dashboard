@@ -6,7 +6,7 @@ export function Welcome() {
     <div className="mx-auto max-w-lg space-y-5 p-4 pt-8">
       <h1 className="text-3xl font-bold leading-tight">Will your money cover your life?</h1>
       <p className="text-lg text-muted-foreground">
-        Answer five questions and see when money could fall short, and by how much.
+        Answer six questions and see when money could fall short, and by how much.
       </p>
       <div className="space-y-3">
         <Button className="w-full" onClick={() => navigate('/start/1')}>

@@ -36,7 +36,7 @@ export type EuroMode = 'today' | 'future';
 
 type Saved = {
   plan: Plan | null;
-  /** Built from the five first-use answers only. */
+  /** Built from the first-use answers only. */
   rough: boolean;
   /** Migrated from version 1; results wait until balances are entered. */
   needsBalances: boolean;
@@ -119,7 +119,7 @@ export function readSaved(raw: unknown): Saved {
   const plan = readPlan(raw['plan']);
   const draft: StartDraft = {};
   if (isRecord(raw['startDraft'])) {
-    for (const [k, v] of Object.entries(raw['startDraft']).slice(0, 20)) {
+    for (const [k, v] of Object.entries(raw['startDraft']).slice(0, 40)) {
       if (typeof v === 'boolean' || (typeof v === 'string' && v.length < 100)) draft[k] = v;
     }
   }
