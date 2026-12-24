@@ -4,15 +4,7 @@ import { addDecision, asThingsAre, decide, withdraw } from '../../src/state/deci
 import { nextSteps } from '../../src/state/next-steps';
 import { ageRange } from '../../src/state/range';
 import { reminderFile } from '../../src/state/reminder';
-import {
-  NO_TRIAL,
-  facts,
-  isEmpty,
-  keepable,
-  payoff,
-  workSpan,
-  type Trial,
-} from '../../src/state/trial';
+import { NO_TRIAL, facts, isEmpty, payoff, workSpan, type Trial } from '../../src/state/trial';
 import { verdict } from '../../src/state/verdict';
 import { readDecisions, readPlan, type Decision } from '../../src/state/validate';
 import { debt, expense, income, plan } from '../engine/helpers';
@@ -201,14 +193,6 @@ describe('what is real and what is only intended', () => {
     // Money that runs out while still working is a real problem.
     const poor = base({ incomes: [income(1200)] });
     expect(verdict(poor, evaluate(poor))).toBe('short');
-  });
-
-  it('bad luck is tested, never decided', () => {
-    const both = trial({ spend: -50, events: { job: {}, child: {} } });
-    expect(keepable(both)).toEqual({
-      trial: trial({ spend: -50, events: { child: {} } }),
-      testsLeftOut: true,
-    });
   });
 });
 

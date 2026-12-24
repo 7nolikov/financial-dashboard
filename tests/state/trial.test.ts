@@ -3,20 +3,14 @@ import { evaluate, outlook, type Plan } from '../../src/engine';
 import { EXAMPLES } from '../../src/state/examples';
 import { nextSteps } from '../../src/state/next-steps';
 import {
-  LIFE_EVENTS,
   NO_TRIAL,
   applyTrial,
   changeSpending,
-  eventValues,
   facts,
   findWays,
   leverLimits,
-  loanPayment,
-  settle,
-  type EventId,
   type Trial,
 } from '../../src/state/trial';
-import { readPlan } from '../../src/state/validate';
 import { debt, expense, income, investment, plan } from '../engine/helpers';
 
 const trial = (over: Partial<Trial>): Trial => ({ ...NO_TRIAL, ...over });
@@ -172,70 +166,6 @@ describe('ways to reach the goal', () => {
     const more = ways.find((w) => w.id === 'spend')!.levers.spend!;
     expect(more).toBeGreaterThan(150);
     expect(more).toBeLessThanOrEqual(240);
-  });
-});
-
-describe('life events', () => {
-  const run = (id: EventId, values: Record<string, number>, base = typical()) =>
-    applyTrial(base, trial({ events: { [id]: values } }));
-
-  it('a child costs money for 18 years', () => {
-    const { expenses } = run('child', { age: 42, cost: 400 });
-    expect(expenses.at(-1)).toMatchObject({ amount: 400, fromAge: 42, toAge: 60 });
-  });
-
-  it('losing a job stops pay for exactly 12 months', () => {
-    const points = evaluate(run('job', { age: 45, benefit: 0 })).expected.points;
-    const unpaid = points.filter((p) => p.t > 0 && p.ageMonths <= 67 * 12 && p.income === 0);
-    expect(unpaid).toHaveLength(12);
-    expect(unpaid[0]!.ageMonths).toBe(45 * 12 + 1);
-  });
-
-  it('part-time work pays the share that is kept', () => {
-    const points = evaluate(run('part-time', { age: 60, share: 60 })).expected.points;
-    expect(points.find((p) => p.ageMonths === 60 * 12)!.income).toBe(2000);
-    expect(points.find((p) => p.ageMonths === 60 * 12 + 1)!.income).toBe(1200);
-  });
-
-  it('events combine: a job lost while working part-time comes back part-time', () => {
-    const both = applyTrial(
-      typical(),
-      trial({ events: { job: { age: 62, benefit: 0 }, 'part-time': { age: 60, share: 50 } } }),
-    );
-    const at = (age: number) =>
-      evaluate(both).expected.points.find((p) => p.ageMonths === age * 12 + 1)!.income;
-    expect([at(59), at(61), at(62), at(63)]).toEqual([2000, 1000, 0, 1000]);
-  });
-
-  it('a home is paid from savings and a loan, and rent stops', () => {
-    // €160,000 at 3.5% over 300 months is €801.00 by the annuity formula.
-    expect(loanPayment(160_000, 0.035, 25)).toBeCloseTo(801, 1);
-    const base = typical({
-      cash: 50_000,
-      expenses: [expense(800, { label: 'Rent' }), expense(700)],
-    });
-    const next = run('home', { age: 43, price: 200_000, deposit: 40_000, rent: 800 }, base);
-    const { points } = evaluate(next).expected;
-    const month = points.find((p) => p.homePurchase > 0)!;
-    expect(month.ageMonths).toBe(43 * 12 + 1);
-    expect(month.homePurchase - month.loanProceeds).toBe(40_000);
-    expect(points[1]!.expenses).toBe(1500);
-    expect(month.expenses).toBe(700);
-    expect(month.debt + 40_000).toBe(month.home);
-  });
-
-  it('every event keeps the plan valid and can be saved', () => {
-    for (const example of EXAMPLES) {
-      const base = example.build('2026-01');
-      for (const e of LIFE_EVENTS) {
-        const f = facts(base);
-        if (!e.offered(base, f)) continue;
-        const values = eventValues(e.params(base, f));
-        const saved = settle(run(e.id, values, base)).plan;
-        expect(readPlan(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
-        expect(JSON.stringify(saved)).not.toContain('whatif-');
-      }
-    }
   });
 });
 

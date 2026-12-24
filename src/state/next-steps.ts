@@ -13,6 +13,7 @@ import {
   type Trial,
 } from './trial';
 
+import { applyLife, type Path } from './life';
 import { alreadyDecided, asThingsAre, pending } from './decisions';
 import { standing } from './range';
 import type { Decision } from './validate';
@@ -41,7 +42,10 @@ export type NextStep = {
 /** Without one it counts as 0, which says more about the entry than about the person. */
 export const hasPension = (plan: Plan) =>
   plan.incomes.some((i) => i.kind === 'pension' && i.amount > 0);
-const isFine = (plan: Plan) => ['tight', 'holds'].includes(outlook(plan, evaluate(plan)));
+const isFine = (plan: Plan, path: Path) => {
+  const lived = applyLife(plan, path);
+  return ['tight', 'holds'].includes(outlook(lived, evaluate(lived)));
+};
 
 const floor10 = (n: number) => Math.max(0, Math.floor(n / 10) * 10);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
@@ -55,10 +59,13 @@ export function nextSteps(
   evaluation: Evaluation,
   today: string,
   decisions: Decision[] = [],
+  /** Big decisions, already counted in `evaluation`. */
+  path: Path = [],
 ): NextStep[] {
+  const lived = applyLife(plan, path);
   const { results } = evaluation.expected;
   const f = facts(plan);
-  const state = outlook(plan, evaluation);
+  const state = outlook(lived, evaluation);
   const steps: NextStep[] = [];
   const whatIf = (label: string, levers: Partial<Trial> = {}) => ({
     label,
@@ -96,7 +103,7 @@ export function nextSteps(
   }
 
   const { ways } =
-    state === 'holds' ? { ways: [] } : findWays(plan, NO_TRIAL, alreadyDecided(decisions));
+    state === 'holds' ? { ways: [] } : findWays(plan, path, alreadyDecided(decisions));
   const best = gentlest(ways, f.everyday);
   const shortAt = results.shortfalls[0]?.startAgeMonths;
   const lastFor = shortAt === undefined ? null : shortAt - results.ageMonths;
@@ -170,14 +177,14 @@ export function nextSteps(
   const waiting =
     (state === 'tight' || state === 'holds') &&
     pending(decisions).length > 0 &&
-    !isFine(asThingsAre(plan, decisions));
+    !isFine(asThingsAre(plan, decisions), path);
   // Money that does not come in yet cannot be saved, so everything else waits for it.
   const waitingForPay =
     waiting && pending(decisions).some((d) => d.kind === 'job' || d.kind === 'earn');
   const carryOut: NextStep = {
     id: 'carry-out',
     title: 'Do what you decided',
-    text: `Your money lasts to ${plan.planningAge} once your decisions are real. Tick them off below as you go.`,
+    text: `Your money lasts to ${plan.planningAge} once your to-do list is done. Tick things off below as you go.`,
   };
   if (waitingForPay) steps.push(carryOut);
   // Someone who lives on savings cannot fill a buffer at the same time.
@@ -204,7 +211,7 @@ export function nextSteps(
     // Cash is worth more than saved interest to someone who is about to run out of it.
     const start = lastFor === null ? Infinity : results.ageMonths + lastFor;
     const helps = (levers: Partial<Trial>) =>
-      (shortAtAge(applyTrial(plan, { ...NO_TRIAL, ...levers }), false) ?? Infinity) >= start;
+      (shortAtAge(applyTrial(plan, { ...NO_TRIAL, ...levers }, path), false) ?? Infinity) >= start;
     if (clearDebt > 0 && !decided('clear', costly.id) && helps({ clearDebt: true })) {
       steps.push({
         id: 'debt',
@@ -261,7 +268,7 @@ export function nextSteps(
     : '';
   if (waiting) {
     if (!waitingForPay) steps.push(carryOut);
-  } else if (standing(plan, evaluation) === 'tight') {
+  } else if (standing(lived, evaluation) === 'tight') {
     steps.push({
       id: 'track',
       title: 'You are on track',

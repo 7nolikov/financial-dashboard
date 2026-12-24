@@ -14,6 +14,7 @@ UI copy contradicts an accepted record, the record wins and the other text is a 
 | [0007](0007-decisions-and-enough.md)           | Decisions, enough, and a range                   | Accepted |
 | [0008](0008-clearer-result-and-chart.md)       | A result and a chart that say what they mean     | Accepted |
 | [0009](0009-honest-first-answer.md)            | A first answer that is close to the full one     | Accepted |
+| [0010](0010-whole-life-and-big-decisions.md)   | A whole life and its big decisions               | Accepted |
 
 ## Rules
 

@@ -1,14 +1,5 @@
-import {
-  Baby,
-  Briefcase,
-  Clock,
-  HeartHandshake,
-  House,
-  Receipt,
-  RotateCcw,
-  type LucideIcon,
-} from 'lucide-react';
-import { useDeferredValue, useMemo, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
+import { useMemo } from 'react';
 import { withUndo } from '../components/actions';
 import { Chart } from '../components/Chart';
 import { OutlookBadge } from '../components/Headline';
@@ -19,37 +10,37 @@ import { addDecision, alreadyDecided, decide } from '../state/decisions';
 import { useShown } from '../state/shown';
 import { useStore } from '../state/store';
 import {
-  LIFE_EVENTS,
   NO_TRIAL,
   PENSION_LOSS_PER_YEAR,
   applyTrial,
-  eventValues,
   facts,
   findWays,
   isEmpty,
-  keepable,
   leverLimits,
   payoff,
-  type EventId,
   type Goal,
   type Trial,
 } from '../state/trial';
-import { lastsUntil } from '../state/lasts';
+import { answerOf } from '../state/answer';
+import { foldRetirement, type Path } from '../state/life';
+import type { Lived } from '../state/lived';
 import { DEFAULTS } from '../state/validate';
 import { verdict } from '../state/verdict';
 import { duration, money, percent, roughMoney, years } from '../ui/format';
-import { Button, Card, Details, IconBadge, TextLink } from '../ui/kit';
+import { Button, Card, TextLink } from '../ui/kit';
 import { navigate, useMediaQuery } from '../ui/route';
 import { Slider } from '../ui/slider';
 
 /** Play with the plan on screen and see at once what it does. Nothing is saved until asked. */
-export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
+export function WhatIf({ lived }: { lived: Lived }) {
+  const { evaluation } = lived;
   const trial = useStore((s) => s.trial);
   const wide = useMediaQuery('(min-width: 1024px)');
-  const tried = useMemo(() => applyTrial(plan, trial), [plan, trial]);
+  const { plan, path } = useMemo(() => foldRetirement(lived.base, lived.path), [lived]);
+  const tried = useMemo(() => applyTrial(plan, trial, path), [plan, trial, path]);
   const after = useMemo(() => evaluate(tried), [tried]);
   const empty = isEmpty(trial);
-  if (outlook(plan, evaluation) === 'unknown') {
+  if (outlook(lived.plan, evaluation) === 'unknown') {
     return (
       <div className="mx-auto max-w-lg space-y-4 p-4 pt-6">
         <h1 className="text-[1.7rem] font-bold leading-tight tracking-tight">
@@ -61,7 +52,7 @@ export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
     );
   }
   const chart = empty ? (
-    <Chart plan={plan} evaluation={evaluation} />
+    <Chart plan={lived.plan} evaluation={evaluation} />
   ) : (
     <Chart plan={tried} evaluation={after} before={evaluation} />
   );
@@ -69,10 +60,16 @@ export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4 pt-0 lg:grid lg:h-full lg:max-w-[1500px] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-5 lg:space-y-0 lg:p-5">
       <div className="space-y-4 lg:-m-2 lg:min-h-0 lg:overflow-y-auto lg:p-2 lg:pt-0">
-        <Outcome plan={plan} tried={tried} trial={trial} before={evaluation} after={after} />
+        <Outcome lived={lived} tried={tried} trial={trial} before={evaluation} after={after} />
         <Levers plan={plan} trial={trial} />
-        <Ways plan={plan} trial={trial} />
-        <Events plan={plan} trial={trial} wide={wide} />
+        <Ways plan={plan} path={path} trial={trial} />
+        <Card className="space-y-1">
+          <h2 className="font-bold">Something bigger ahead?</h2>
+          <p className="text-sm text-muted-foreground">
+            A home, a child, another job or a lost one belongs in your life as a big decision.
+          </p>
+          <TextLink to="/life/add">Add a big decision or a test</TextLink>
+        </Card>
         <div className="px-1 text-sm text-muted-foreground">
           <p>
             This compares choices; it is not financial advice. Investing here assumes{' '}
@@ -86,10 +83,8 @@ export function WhatIf({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   );
 }
 
-const lasts = (e: Evaluation, plan: Plan, which: 'expected' | 'cautious' = 'expected') => {
-  const { shortfalls, ageMonths } = e[which].results;
-  return lastsUntil(shortfalls[0]?.startAgeMonths, ageMonths, plan.planningAge);
-};
+const lasts = (e: Evaluation, plan: Plan, which: 'expected' | 'cautious' = 'expected') =>
+  answerOf(e[which].results, plan.planningAge);
 
 /** What else a change does, for when the age alone would look as if it did nothing. */
 function effect(plan: Plan, tried: Plan, before: Evaluation, after: Evaluation): string | null {
@@ -112,13 +107,13 @@ function effect(plan: Plan, tried: Plan, before: Evaluation, after: Evaluation):
 
 /** Stays in view, so the effect is seen, and can be kept, while a slider moves. */
 function Outcome({
-  plan,
+  lived,
   tried,
   trial,
   before,
   after,
 }: {
-  plan: Plan;
+  lived: Lived;
   tried: Plan;
   trial: Trial;
   before: Evaluation;
@@ -126,10 +121,15 @@ function Outcome({
 }) {
   const setTrial = useStore((s) => s.setTrial);
   const { preview } = useShown();
+  const { plan } = lived;
   const empty = isEmpty(trial);
   const [was, now] = [lasts(before, plan), lasts(after, plan)];
-  const lead = now.until === Infinity || now.soon ? 'Money lasts' : 'Money lasts until';
-  const { trial: real, testsLeftOut } = keepable(trial);
+  const lead = now.passing
+    ? 'Money is short for'
+    : now.until === Infinity || now.soon
+      ? 'Money lasts'
+      : 'Money lasts until';
+  const worst = lasts(after, plan, 'cautious');
   const extra = empty ? null : effect(plan, tried, before, after);
   return (
     <div className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-1 pt-3 lg:-mx-2 lg:px-2 lg:pt-2">
@@ -151,7 +151,8 @@ function Outcome({
               )}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Cautious case: {lasts(after, plan, 'cautious').text}
+              Cautious case: {worst.passing && 'short for '}
+              {worst.text}
             </p>
           </div>
           <OutlookBadge state={verdict(tried, after)} />
@@ -164,7 +165,7 @@ function Outcome({
         <LifeBar plan={tried} results={after.expected.results} compact />
         {!empty && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            {!preview && !isEmpty(real) && <Keep plan={plan} trial={real} left={testsLeftOut} />}
+            {!preview && <Keep lived={lived} trial={trial} />}
             <button
               type="button"
               onClick={() => setTrial(NO_TRIAL)}
@@ -323,14 +324,13 @@ const GOALS: Record<Goal, (age: number) => { title: string; text: string }> = {
   }),
 };
 
-function Ways({ plan, trial }: { plan: Plan; trial: Trial }) {
+function Ways({ plan, path, trial }: { plan: Plan; path: Path; trial: Trial }) {
   const setTrial = useStore((s) => s.setTrial);
-  const events = useDeferredValue(trial.events);
   const { preview } = useShown();
   const own = useStore((s) => s.decisions);
   const { goal, ways } = useMemo(
-    () => findWays(plan, { ...NO_TRIAL, events }, alreadyDecided(preview ? [] : own)),
-    [plan, events, preview, own],
+    () => findWays(plan, path, alreadyDecided(preview ? [] : own)),
+    [plan, path, preview, own],
   );
   const { title, text } = GOALS[goal](plan.planningAge);
   if (ways.length === 0) return null;
@@ -348,7 +348,7 @@ function Ways({ plan, trial }: { plan: Plan; trial: Trial }) {
               key={w.id}
               type="button"
               aria-pressed={on}
-              onClick={() => setTrial({ ...NO_TRIAL, events: trial.events, ...w.levers })}
+              onClick={() => setTrial({ ...NO_TRIAL, ...w.levers })}
               className={`flex min-h-[52px] w-full flex-wrap items-center justify-between gap-x-3 px-4 py-2.5 text-left ${on ? 'bg-accent' : 'hover:bg-muted'}`}
             >
               <span className="min-w-0 flex-1 basis-48 font-medium">
@@ -377,103 +377,23 @@ function Ways({ plan, trial }: { plan: Plan; trial: Trial }) {
   );
 }
 
-const EVENT_ICONS: Record<EventId, LucideIcon> = {
-  child: Baby,
-  home: House,
-  job: Briefcase,
-  'part-time': Clock,
-  cost: Receipt,
-  care: HeartHandshake,
-};
-
-function Events({ plan, trial, wide }: { plan: Plan; trial: Trial; wide: boolean }) {
-  const [open] = useState(() => wide || Object.keys(trial.events).length > 0);
-  const setTrial = useStore((s) => s.setTrial);
-  // Limits follow the changed plan, for example a later end of work.
-  const base = applyTrial(plan, { ...trial, events: {} });
-  const f = facts(base);
-  return (
-    <Card className="!py-2">
-      <Details title="What if life changes?" open={open}>
-        <p className="text-sm text-muted-foreground">
-          A child, a home, a lost job, care. Switch on what might happen. The amounts are only
-          starting points.
-        </p>
-        <div className="-mx-4 divide-y divide-border">
-          {LIFE_EVENTS.filter((e) => e.offered(base, f)).map((e) => {
-            const on = trial.events[e.id] !== undefined;
-            const params = e.params(base, f);
-            const values = eventValues(params, trial.events[e.id]);
-            const change = (next: Record<string, number> | null) => {
-              const events = { ...trial.events };
-              if (next) events[e.id] = next;
-              else delete events[e.id];
-              setTrial({ ...trial, events });
-            };
-            return (
-              <div key={e.id}>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={on}
-                  onClick={() => change(on ? null : values)}
-                  className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
-                >
-                  <IconBadge icon={EVENT_ICONS[e.id]} />
-                  <span className="min-w-0 flex-1 font-medium">{e.title}</span>
-                  <span
-                    aria-hidden
-                    className={`flex h-7 w-12 shrink-0 items-center rounded-full p-0.5 transition-colors ${on ? 'justify-end bg-primary' : 'bg-[#83958e]'}`}
-                  >
-                    <span className="h-6 w-6 rounded-full bg-card shadow-card" />
-                  </span>
-                </button>
-                {on && (
-                  <div className="space-y-3 px-4 pb-4 pt-1">
-                    <p className="text-sm text-muted-foreground">{e.note}</p>
-                    {params.map((p) => (
-                      <Slider
-                        key={p.name}
-                        label={p.label}
-                        text={
-                          p.unit === 'money'
-                            ? money(values[p.name]!)
-                            : p.unit === 'percent'
-                              ? `${values[p.name]}%`
-                              : String(values[p.name])
-                        }
-                        value={values[p.name]!}
-                        min={p.min}
-                        max={p.max}
-                        step={p.step}
-                        onChange={(n) => change({ ...values, [p.name]: n })}
-                      />
-                    ))}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </Details>
-    </Card>
-  );
-}
-
-/** Bad luck can be tested, but only what someone can decide goes into the plan. */
-function Keep({ plan, trial, left }: { plan: Plan; trial: Trial; left: boolean }) {
+function Keep({ lived: { base, path }, trial }: { lived: Lived; trial: Trial }) {
   const keepChanges = useStore((s) => s.keepChanges);
+  const setLife = useStore((s) => s.setLife);
+  const life = useStore((s) => s.life);
   const decisions = useStore((s) => s.decisions);
   return (
     <Button
       onClick={() => {
-        withUndo(
-          `Your plan now includes these changes.${left ? ' Losing a job or needing care was only a test, so it is left out.' : ''}`,
-          () => {
-            const kept = decide(plan, trial, currentMonth());
-            keepChanges(kept.plan, kept.decisions.reduce(addDecision, decisions));
-          },
-        );
+        withUndo('Your plan now includes these changes.', () => {
+          // A new age to stop working replaces the one from a big decision.
+          const now =
+            trial.retireAt === undefined ? { plan: base, path } : foldRetirement(base, path);
+          const kept = decide(now.plan, trial, currentMonth());
+          if (now.path !== path)
+            setLife({ ...life, paths: life.paths.map((p, i) => (i === life.at ? now.path : p)) });
+          keepChanges(kept.plan, kept.decisions.reduce(addDecision, decisions));
+        });
         navigate('/');
       }}
     >

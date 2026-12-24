@@ -1,13 +1,16 @@
 import { Armchair, CreditCard, Umbrella, Wallet, type LucideIcon } from 'lucide-react';
-import { useMemo, type ReactNode } from 'react';
+import { Suspense, lazy, useMemo, type ReactNode } from 'react';
 import { exportPlan, withUndo } from '../components/actions';
-import { Chart } from '../components/Chart';
 import { Decisions } from '../components/Decisions';
 import { Headline } from '../components/Headline';
-import { outlook, type Evaluation, type Plan, type Results } from '../engine';
+import { LifeCard } from '../components/LifeCard';
+import { LIFE_ICONS } from '../components/life-icons';
+import { outlook, type Plan, type Results } from '../engine';
 import { currentMonth } from '../state/clock';
 import { addDecision } from '../state/decisions';
 import { EXAMPLES } from '../state/examples';
+import { foldRetirement } from '../state/life';
+import type { Lived } from '../state/lived';
 import { nextSteps } from '../state/next-steps';
 import { previewOf, useShown } from '../state/shown';
 import { useStore } from '../state/store';
@@ -17,7 +20,11 @@ import { duration, money, monthName, percent, roughMoney, years } from '../ui/fo
 import { Button, Card, Details, IconBadge, Notice, TextLink } from '../ui/kit';
 import { navigate, useMediaQuery } from '../ui/route';
 
-export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
+/** The heaviest part of the screen: the answer above it does not wait for it. */
+const Chart = lazy(() => import('../components/Chart').then((m) => ({ default: m.Chart })));
+
+export function Result({ lived }: { lived: Lived }) {
+  const { plan, evaluation, steps, other } = lived;
   const { preview, hasPlan } = useShown();
   const wide = useMediaQuery('(min-width: 1024px)');
   const decisions = useStore((s) => s.decisions);
@@ -25,23 +32,42 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   const lastCheckIn = useStore((s) => s.checkIns.at(-1));
   const { results } = evaluation.expected;
   const known = outlook(plan, evaluation) !== 'unknown';
-  const chart = known && <Chart plan={plan} evaluation={evaluation} />;
+  const marks = useMemo(
+    () =>
+      steps
+        .filter((s) => !s.blocked)
+        .map((s) => ({ age: s.values['age']!, icon: LIFE_ICONS[s.choice.kind] })),
+    [steps],
+  );
+  const chart = known && (
+    // As high as the chart itself, so nothing moves when it arrives.
+    <Suspense fallback={<Card className="h-[480px]"> </Card>}>
+      <Chart
+        plan={plan}
+        evaluation={evaluation}
+        before={other ?? undefined}
+        beforeName="The other path"
+        marks={marks}
+        onAdd={(age) => navigate(`/life/add/${age}`)}
+      />
+    </Suspense>
+  );
   return (
-    <div className="mx-auto max-w-2xl space-y-4 p-4 lg:grid lg:h-full lg:max-w-[1500px] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-5 lg:space-y-0 lg:p-5">
-      <div className="space-y-4 lg:-m-2 lg:min-h-0 lg:overflow-y-auto lg:p-2">
+    <div className="mx-auto max-w-2xl p-4 lg:grid lg:h-full lg:max-w-[1500px] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-5 lg:space-y-0 lg:p-5">
+      <div className="space-y-3 lg:space-y-4 lg:-m-2 lg:min-h-0 lg:overflow-y-auto lg:p-2">
         {!hasPlan && preview?.summary && <Intro title={preview.title} summary={preview.summary} />}
         <Headline
-          plan={plan}
-          evaluation={evaluation}
+          lived={lived}
           since={preview ? undefined : lastCheckIn}
           decisions={preview ? NONE : decisions}
           rough={rough && !preview}
         />
-        <NextSteps plan={plan} evaluation={evaluation} />
-        {!preview && <Decisions plan={plan} />}
         {!wide && chart}
+        {known && <LifeCard lived={lived} />}
+        <NextSteps lived={lived} />
+        {!preview && <Decisions plan={lived.base} />}
         {known && <Answers plan={plan} results={results} wide={wide} />}
-        {!preview && <Advice plan={plan} />}
+        {!preview && <Advice plan={lived.base} />}
         <Basis plan={plan} results={results} />
       </div>
       {wide && chart}
@@ -54,13 +80,13 @@ function Intro({ title, summary }: { title: string; summary: string }) {
   const setPreview = useStore((s) => s.setPreview);
   return (
     <div className="px-1 pt-1">
-      <p className="text-[1.7rem] font-bold leading-tight tracking-tight">
-        Will your money cover your life?
+      <p className="text-[1.7rem] font-bold leading-tight tracking-tight lg:text-[1.3rem]">
+        Try big decisions before you make them
       </p>
       <div
         role="group"
         aria-label="Example people"
-        className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:flex-wrap lg:px-0"
+        className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:flex-wrap lg:gap-1.5 lg:px-0"
       >
         {EXAMPLES.map((e) => (
           <button
@@ -68,7 +94,7 @@ function Intro({ title, summary }: { title: string; summary: string }) {
             type="button"
             aria-pressed={e.title === title}
             onClick={() => setPreview(previewOf(e))}
-            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm font-semibold ${e.title === title ? 'border-primary bg-primary text-white' : 'border-border bg-card hover:bg-muted'}`}
+            className={`min-h-[44px] shrink-0 whitespace-nowrap rounded-full border px-4 text-sm lg:px-3 font-semibold ${e.title === title ? 'border-primary bg-primary text-white' : 'border-border bg-card hover:bg-muted'}`}
           >
             {e.short}
           </button>
@@ -81,33 +107,30 @@ function Intro({ title, summary }: { title: string; summary: string }) {
   );
 }
 
-const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-
 const NONE: Decision[] = [];
 
-/** One thing to do now, and what comes after it. */
-function NextSteps({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
+/** One thing to do now. What comes after it appears when this is done. */
+function NextSteps({ lived: { base, path, evaluation } }: { lived: Lived }) {
   const setTrial = useStore((s) => s.setTrial);
   const { preview } = useShown();
   const own = useStore((s) => s.decisions);
   const decisions = preview ? NONE : own;
-  const [first, ...later] = useMemo(
-    () => nextSteps(plan, evaluation, currentMonth(), decisions),
-    [plan, evaluation, decisions],
-  );
+  const [first] = useMemo(() => {
+    const now = foldRetirement(base, path);
+    return nextSteps(now.plan, evaluation, currentMonth(), decisions, now.path);
+  }, [base, path, evaluation, decisions]);
   if (!first) return null;
   const { action, later: postpone } = first;
-  const next = later.filter((s) => !s.status);
   const decideOn = (d: Decision) => {
     if (preview) navigate('/start/1');
     else {
-      withUndo('Added to your decisions.', () =>
+      withUndo('Added to your to-do list.', () =>
         useStore.getState().setDecisions(addDecision(own, d)),
       );
     }
   };
   return (
-    <section className="rounded-2xl bg-accent p-5" data-testid="next-step">
+    <section className="rounded-2xl bg-accent p-4" data-testid="next-step">
       <p className="text-sm font-semibold text-primary">
         {first.status ? 'Where you stand' : 'Your next step'}
       </p>
@@ -133,16 +156,6 @@ function NextSteps({ plan, evaluation }: { plan: Plan; evaluation: Evaluation })
         >
           {postpone.label}
         </Button>
-      )}
-      {next.length > 0 && (
-        <p className="mt-3 text-sm text-muted-foreground">
-          <strong>After that:</strong>{' '}
-          {next
-            .slice(0, 2)
-            .map((s) => lowerFirst(s.title))
-            .join(', then ')}
-          .
-        </p>
       )}
     </section>
   );
@@ -309,8 +322,8 @@ function Basis({ plan, results }: { plan: Plan; results: Results }) {
             </p>
           )}
         </div>
+        <TextLink to="/help">How this is worked out</TextLink>
       </Details>
-      <TextLink to="/help">How this is worked out</TextLink>
     </div>
   );
 }

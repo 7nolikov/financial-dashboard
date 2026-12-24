@@ -5,16 +5,17 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
-import { Suspense, lazy, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
 import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { evaluate } from './engine';
 import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
 import { nextStep, STEPS } from './screens/start-steps';
 import { Welcome } from './screens/Welcome';
 import { currentMonth } from './state/clock';
+import { describeKind, KINDS, currentPath, type ChoiceKind } from './state/life';
+import { useLived } from './state/lived';
 import { useShown } from './state/shown';
 import { useStorageStatus, useStore } from './state/store';
 import { planFromHash } from './state/transfer';
@@ -25,9 +26,14 @@ import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
 const loadWhatIf = () => import('./screens/WhatIf');
 const WhatIf = lazy(() => loadWhatIf().then((m) => ({ default: m.WhatIf })));
 
+const loadLife = () => import('./screens/LifeSheets');
+const LifeCatalogue = lazy(() => loadLife().then((m) => ({ default: m.LifeCatalogue })));
+const ChoiceEditor = lazy(() => loadLife().then((m) => ({ default: m.ChoiceEditor })));
+const Compare = lazy(() => loadLife().then((m) => ({ default: m.Compare })));
+
 type Tab = 'result' | 'what-if' | 'plan';
 const TABS: { id: Tab; path: string; label: string; icon: LucideIcon }[] = [
-  { id: 'result', path: '/', label: 'Result', icon: ChartLine },
+  { id: 'result', path: '/', label: 'My life', icon: ChartLine },
   { id: 'what-if', path: '/what-if', label: 'What if', icon: SlidersHorizontal },
   { id: 'plan', path: '/plan', label: 'My plan', icon: ClipboardList },
 ];
@@ -44,7 +50,7 @@ function usePlanLinks() {
       const plan = planFromHash(window.location.hash, currentMonth());
       if (plan === undefined) return;
       navigate('/', { replace: true });
-      if (plan) useStore.getState().setPreview({ title: 'Shared plan', plan });
+      if (plan) useStore.getState().setPreview({ title: 'Shared plan', ...plan });
       else toast.error('This plan link is damaged or incomplete. Nothing was changed.');
     };
     open();
@@ -71,11 +77,35 @@ type View = { tab?: Tab; title: string; parent: string; body: ReactNode };
 
 function useSheet(parts: string[]): View | null {
   const plan = useStore((s) => s.plan);
-  const [first, name, id] = parts;
+  const [first, name, id, more] = parts;
+  const { life } = useShown();
+  const lifeSheet = (what?: string, key?: string, age?: string): View | null => {
+    const view = (title: string, body: ReactNode): View => ({
+      tab: 'result',
+      title,
+      parent: '/',
+      body,
+    });
+    if (what === 'compare') return view('Compare two paths', <Compare />);
+    if (what === 'new' && key && Object.hasOwn(KINDS, key))
+      return view(
+        describeKind(key as ChoiceKind).title,
+        <ChoiceEditor key={key} kind={key} age={age} />,
+      );
+    if (what === 'edit' && key) {
+      const choice = [...currentPath(life), ...life.tests].find((c) => c.id === key);
+      return view(
+        choice ? describeKind(choice.kind).title : 'Big decision',
+        <ChoiceEditor key={key} id={key} />,
+      );
+    }
+    return view('Add a big decision', <LifeCatalogue age={key} />);
+  };
   if (first === 'menu') return { title: 'Menu', parent: '/', body: <Menu plan={plan} /> };
   if (first === 'share') return { title: 'Share', parent: '/menu', body: <Share plan={plan} /> };
   if (first === 'help') return { title: 'How it works', parent: '/menu', body: <Help /> };
   if (first === 'examples') return { title: 'Example people', parent: '/', body: <Examples /> };
+  if (first === 'life') return lifeSheet(name, id, more);
   if (first !== 'plan' || !plan) return null;
 
   const view = (title: string, body: ReactNode): View => ({
@@ -107,6 +137,7 @@ function Shell() {
     loadStart().catch(() => undefined);
     loadEditor().catch(() => undefined);
     loadWhatIf().catch(() => undefined);
+    loadLife().catch(() => undefined);
     loadExtras().catch(() => undefined);
     loadExamples().catch(() => undefined);
   }, []);
@@ -131,17 +162,17 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  const evaluation = useMemo(() => (active ? evaluate(active) : null), [active]);
+  const lived = useLived();
   const waiting = needsBalances && !preview;
 
   const result = waiting ? (
     <AskBalances />
-  ) : active && evaluation && tab === 'what-if' ? (
+  ) : lived && tab === 'what-if' ? (
     <Suspense fallback={null}>
-      <WhatIf plan={active} evaluation={evaluation} />
+      <WhatIf lived={lived} />
     </Suspense>
-  ) : active && evaluation ? (
-    <Result plan={active} evaluation={evaluation} />
+  ) : lived ? (
+    <Result lived={lived} />
   ) : (
     <Welcome />
   );

@@ -4,9 +4,10 @@ import { navigate } from '../ui/route';
 export function Welcome() {
   return (
     <div className="mx-auto max-w-lg space-y-5 p-4 pt-8">
-      <h1 className="text-3xl font-bold leading-tight">Will your money cover your life?</h1>
+      <h1 className="text-3xl font-bold leading-tight">Try big decisions before you make them</h1>
       <p className="text-lg text-muted-foreground">
-        Answer six questions and see when money could fall short, and by how much.
+        Answer six questions, then see what a home, a child, a new job or an earlier retirement does
+        to your whole life.
       </p>
       <div className="space-y-3">
         <Button className="w-full" onClick={() => navigate('/start/1')}>

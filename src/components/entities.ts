@@ -342,7 +342,7 @@ const BASIC_FIELDS: Field[] = [
     type: 'age',
     min: LIMITS.retirement.min,
     max: LIMITS.retirement.max,
-    hint: 'If you stop earlier, your state pension is usually lower. Change that amount too, or try it under What if, which lowers it for you.',
+    hint: 'If you stop earlier, your state pension is usually lower. Change that amount too, or try it as a big decision, which lowers it for you.',
   },
   {
     name: 'planningAge',

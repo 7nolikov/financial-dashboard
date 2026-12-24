@@ -4,7 +4,7 @@ The binding decisions are in [ADR-0004](adr/0004-mobile-first-web-app.md). This 
 
 ## Principles
 
-1. The answer first, then one next step, then the chart.
+1. The answer first, then the whole life on a chart with its big decisions, then one next step.
 2. Design at 360 px, then extend. From 1024 px the results sit beside the chart, and the plan opens in a side
    panel.
 3. Plain words. No "nominal", "FIRE", "drawdown" or grades.
@@ -42,7 +42,7 @@ engine type and in `src/state/validate.ts`.
 | Cautious case   | `#0e8a6d` | thin dots over a darker area |
 | Net worth       | `#4a3aa7` | solid                        |
 | Debts           | `#c98500` | solid                        |
-| Without changes | `#6b7a74` | solid, What if only          |
+| Without changes | `#6b7a74` | solid, also the other path   |
 
 The three hues pass a check for colour-blind separation (lowest difference 16.4) and 3:1 contrast on white.
 Re-check them before changing any. Red is reserved for a shortfall.
@@ -50,6 +50,15 @@ Money never goes below zero: a shortage is a red zone with what is missing a mon
 the figures themselves; only a plan with yearly amounts is smoothed, so that it does not look like a saw. Important dates are named under the chart
 (see [ADR-0008](adr/0008-clearer-result-and-chart.md)). Values are available by touch, by slider
 and as a table.
+
+## Big decisions
+
+- Each kind is described as data in `KINDS` in `src/state/life.ts`: title, note, limits, sliders and what it does to a
+  plan. The list, the form, the chart and the tests follow from it. A new kind also needs an icon in
+  `src/components/life-icons.ts` and an example worked out by hand in `tests/state/life.test.ts`.
+- The effect is said in words with an arrow. Green and amber only repeat it.
+- Icons stand under the chart at their age. They are decoration: the list below it can be used and read.
+- Rules and limits are in [ADR-0010](adr/0010-whole-life-and-big-decisions.md).
 
 ## Rules for new interface work
 

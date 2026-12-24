@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { evaluate, projectPlan } from '../../src/engine';
+import { NO_LIFE } from '../../src/state/life';
 import { EXAMPLES } from '../../src/state/examples';
 import { migrateV1 } from '../../src/state/migrate-v1';
 import { planFromFile, planFromHash, planLink, planToFile } from '../../src/state/transfer';
@@ -78,8 +79,12 @@ describe('links and files', () => {
   it('a plan link round-trips without the exact birth date', () => {
     const plan = { ...example(), birthDate: '1985-12-24' };
     plan.incomes[0]!.label = 'Zażółć 💶';
-    const link = planLink(plan);
-    expect(planFromHash(hashOf(link), '2026-12')).toEqual({ ...plan, birthDate: '1985-12-01' });
+    const life = EXAMPLES[0]!.life!;
+    const link = planLink(plan, life);
+    expect(planFromHash(hashOf(link), '2026-12')).toEqual({
+      plan: { ...plan, birthDate: '1985-12-01' },
+      life,
+    });
   });
 
   it('tells a broken link from an ordinary address', () => {
@@ -90,22 +95,29 @@ describe('links and files', () => {
 
   it('still opens version 1 links', () => {
     const hash = `#state=${btoa(JSON.stringify(v1.state))}`;
-    expect(planFromHash(hash, '2026-01')!.incomes).toHaveLength(3);
+    expect(planFromHash(hash, '2026-01')!.plan.incomes).toHaveLength(3);
   });
 
   it('an exported file round-trips; other files are refused', () => {
     const checkIns = [{ asOf: '2025-12', shortAt: 936, netWorth: 12_000 }];
     const decisions = [{ kind: 'buffer' as const, amount: 5700, since: '2026-01', done: false }];
-    const file = planToFile(example(), { checkIns, decisions });
-    expect(planFromFile(file)).toEqual({ plan: example(), checkIns, decisions });
+    const life = {
+      paths: [[{ id: 'a', kind: 'child' as const, values: { age: 45, cost: 400 } }], []],
+      at: 1,
+      tests: [{ id: 'b', kind: 'job' as const, values: { age: 50 } }],
+    };
+    const file = planToFile(example(), { checkIns, decisions, life });
+    expect(planFromFile(file)).toEqual({ plan: example(), checkIns, decisions, life });
     // Files saved before check-ins existed still open.
     const older = JSON.parse(file);
     delete older.checkIns;
     delete older.decisions;
+    delete older.life;
     expect(planFromFile(JSON.stringify(older))).toEqual({
       plan: example(),
       checkIns: [],
       decisions: [],
+      life: NO_LIFE,
     });
     expect(planFromFile('{}')).toBeNull();
     expect(planFromFile('not json')).toBeNull();

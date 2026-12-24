@@ -1,4 +1,5 @@
 import { parseYearMonth, type Expense, type Income, type Plan } from '../engine';
+import type { Choice, ChoiceKind, Life, Values } from './life';
 import { DEFAULTS } from './validate';
 
 /**
@@ -18,6 +19,8 @@ export type Example = {
   title: string;
   summary: string;
   build: (asOf: string) => Plan;
+  /** Big decisions ahead in this life. */
+  life?: Life;
 };
 
 const DEFAULT_PLAN = {
@@ -62,6 +65,12 @@ const cost = (label: string, amount: number, over: Partial<Expense> = {}): Expen
   ...over,
 });
 const rate = DEFAULTS.investmentRate;
+const choice = (kind: ChoiceKind, values: Values): Choice => ({ id: kind, kind, values });
+const life = (path: Choice[], other?: Choice[], tests: Choice[] = []): Life => ({
+  paths: other ? [path, other] : [path],
+  at: 0,
+  tests,
+});
 
 export const EXAMPLES: Example[] = [
   {
@@ -69,6 +78,15 @@ export const EXAMPLES: Example[] = [
     short: 'Renter',
     title: 'Renter on an average wage',
     summary: 'Age 28, rents alone and puts €350 a month aside',
+    life: life(
+      [
+        choice('partner', { age: 31, pay: 2000, cost: 800, pension: 1100 }),
+        choice('child', { age: 33, cost: 500 }),
+        choice('home', { age: 36, price: 250_000, deposit: 40_000 }),
+      ],
+      undefined,
+      [choice('job', { age: 38, years: 1, benefit: 1000 })],
+    ),
     build: (asOf) =>
       person(asOf, 28, {
         cash: 6000,
@@ -88,6 +106,9 @@ export const EXAMPLES: Example[] = [
     short: 'Homeowner',
     title: 'Homeowner with a mortgage',
     summary: 'Age 41, with almost 23 years of the mortgage left',
+    life: life([choice('part-time', { age: 58, share: 60 })], undefined, [
+      choice('illness', { age: 45, years: 2, share: 50 }),
+    ]),
     build: (asOf) =>
       person(asOf, 41, {
         cash: 12_000,
@@ -117,6 +138,7 @@ export const EXAMPLES: Example[] = [
     short: 'Parent',
     title: 'Parent paying for childcare',
     summary: 'Age 36, one child aged 2, a tight budget until school starts',
+    life: life([choice('newjob', { age: 41, pay: 3000 })]),
     build: (asOf) =>
       person(asOf, 36, {
         cash: 8000,
@@ -149,6 +171,7 @@ export const EXAMPLES: Example[] = [
     short: 'Between jobs',
     title: 'Between jobs',
     summary: 'Age 45, lives on benefits and savings until there is new work',
+    life: life([choice('newjob', { age: 46, pay: 2100 })]),
     build: (asOf) =>
       person(asOf, 45, {
         cash: 9000,
@@ -177,6 +200,7 @@ export const EXAMPLES: Example[] = [
     short: 'Costly debts',
     title: 'Paying off costly debts',
     summary: 'Age 50, a credit card and a car loan, almost no savings',
+    life: life([choice('move', { age: 52, change: -200, cost: 1500 })]),
     build: (asOf) =>
       person(asOf, 50, {
         cash: 1500,
@@ -199,6 +223,7 @@ export const EXAMPLES: Example[] = [
     short: 'Near retirement',
     title: 'Aged 62, close to retirement',
     summary: 'Age 62, owns a home, stops work at 65, state pension from 67',
+    life: life([choice('retire', { age: 63 })]),
     build: (asOf) =>
       person(asOf, 62, {
         cash: 35_000,
@@ -229,6 +254,9 @@ export const EXAMPLES: Example[] = [
     short: 'Pensioner',
     title: 'Retired, living on a pension',
     summary: 'Age 71, owns a home and tops up the pension from savings',
+    life: life([choice('sell', { age: 78, price: 0, rent: 700 })], undefined, [
+      choice('care', { age: 85, cost: 1000 }),
+    ]),
     build: (asOf) =>
       person(asOf, 71, {
         cash: 45_000,

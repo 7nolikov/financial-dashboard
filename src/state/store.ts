@@ -12,6 +12,7 @@ import {
 import { moveToMonth, type NewBalances } from './balances';
 import { currentMonth } from './clock';
 import { migrateV1 } from './migrate-v1';
+import { NO_LIFE, applyLife, currentPath, readLife, type Life } from './life';
 import { NO_TRIAL, type Trial } from './trial';
 import {
   isRecord,
@@ -47,6 +48,8 @@ type Saved = {
   /** Oldest first. */
   checkIns: CheckIn[];
   decisions: Decision[];
+  /** Big decisions, and bad luck to test (ADR-0010). */
+  life: Life;
 };
 
 export type Lists = {
@@ -63,6 +66,7 @@ export type Preview = {
   /** Only examples have one. */
   summary?: string;
   plan: Plan;
+  life?: Life;
 };
 
 type Store = Saved & {
@@ -72,12 +76,13 @@ type Store = Saved & {
   setTrial: (trial: Trial) => void;
   setPlan: (
     plan: Plan,
-    options?: { rough?: boolean; checkIns?: CheckIn[]; decisions?: Decision[] },
+    options?: { rough?: boolean; checkIns?: CheckIn[]; decisions?: Decision[]; life?: Life },
   ) => void;
   update: (change: Partial<Plan>) => void;
   /** Replaces the plan with a changed version of itself. */
   keepChanges: (plan: Plan, decisions: Decision[]) => void;
   setDecisions: (decisions: Decision[]) => void;
+  setLife: (life: Life) => void;
   save: <K extends ListName>(list: K, item: Lists[K]) => void;
   remove: (list: ListName, id: string) => void;
   setHome: (home: Home | undefined) => void;
@@ -97,6 +102,7 @@ const EMPTY: Saved = {
   euros: 'today',
   checkIns: [],
   decisions: [],
+  life: NO_LIFE,
 };
 
 /** Problems with this browser's storage. Separate, so reporting one never saves. */
@@ -132,6 +138,7 @@ export function readSaved(raw: unknown): Saved {
     euros: raw['euros'] === 'future' ? 'future' : 'today',
     checkIns: plan ? readCheckIns(raw['checkIns']) : [],
     decisions: plan ? readDecisions(raw['decisions']) : [],
+    life: plan ? readLife(raw['life']) : NO_LIFE,
   };
 }
 
@@ -191,6 +198,7 @@ export const useStore = create<Store>()(
             trial: NO_TRIAL,
             checkIns: options?.checkIns ?? [],
             decisions: options?.decisions ?? [],
+            life: options?.life ?? NO_LIFE,
             plan,
             rough: options?.rough ?? false,
             needsBalances: false,
@@ -199,6 +207,7 @@ export const useStore = create<Store>()(
           }),
         keepChanges: (plan, decisions) => set({ plan, decisions, trial: NO_TRIAL }),
         setDecisions: (decisions) => set({ decisions }),
+        setLife: (life) => set({ life }),
         update: (change) => edit((plan) => ({ ...plan, ...change })),
         save: (list, item) => {
           edit((plan) => {
@@ -254,6 +263,7 @@ export const useStore = create<Store>()(
         euros,
         checkIns,
         decisions,
+        life,
       }) => ({
         plan,
         rough,
@@ -263,6 +273,7 @@ export const useStore = create<Store>()(
         euros,
         checkIns,
         decisions,
+        life,
       }),
     },
   ),
@@ -275,12 +286,12 @@ export function saveBalances(
   balances: NewBalances,
   decisions = useStore.getState().decisions,
   /** What becomes of decisions, before and after today's numbers are filled in. */
-  change: { before?: (p: Plan) => Plan; after?: (p: Plan) => Plan } = {},
+  change: { before?: (p: Plan) => Plan; after?: (p: Plan) => Plan; life?: Life } = {},
 ) {
-  const { plan, checkIns } = useStore.getState();
+  const { plan, checkIns, life } = useStore.getState();
   if (!plan) return;
   const today = currentMonth();
-  const { expected } = evaluate(plan);
+  const { expected } = evaluate(applyLife(plan, currentPath(life)));
   const before: CheckIn = {
     asOf: plan.asOf,
     shortAt: expected.results.shortfalls[0]?.startAgeMonths ?? null,
@@ -291,6 +302,7 @@ export function saveBalances(
     needsBalances: false,
     trial: NO_TRIAL,
     decisions,
+    life: change.life ?? life,
     checkIns: plan.asOf === today ? checkIns : [...checkIns, before].slice(-MAX_CHECK_INS),
   });
 }

@@ -1,4 +1,5 @@
 import type { Plan } from '../engine';
+import { NO_LIFE, readLife, type Life } from './life';
 import { migrateV1 } from './migrate-v1';
 import {
   isRecord,
@@ -20,23 +21,26 @@ const withoutBirthDay = (plan: Plan): Plan => ({
   birthDate: `${plan.birthDate.slice(0, 7)}-01`,
 });
 
-export function planLink(plan: Plan): string {
-  const bytes = new TextEncoder().encode(JSON.stringify(withoutBirthDay(plan)));
+export function planLink(plan: Plan, life: Life = NO_LIFE): string {
+  const bytes = new TextEncoder().encode(JSON.stringify({ ...withoutBirthDay(plan), life }));
   let binary = '';
   for (const b of bytes) binary += String.fromCharCode(b);
   const code = btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
   return `${appURL()}#plan=${code}`;
 }
 
+type Opened = { plan: Plan; life: Life };
+
 /** Undefined when the hash is not a plan link, null when it is a broken one. */
-export function planFromHash(hash: string, asOf: string): Plan | null | undefined {
+export function planFromHash(hash: string, asOf: string): Opened | null | undefined {
   const m = /^#(plan|state)=(.*)$/s.exec(hash);
   if (!m) return undefined;
   try {
     const code = decodeURIComponent(m[2]!).replace(/-/g, '+').replace(/_/g, '/');
     const bytes = Uint8Array.from(atob(code), (c) => c.charCodeAt(0));
     const data: unknown = JSON.parse(new TextDecoder().decode(bytes));
-    return m[1] === 'plan' ? readPlan(data) : migrateV1(data, asOf);
+    const plan = m[1] === 'plan' ? readPlan(data) : migrateV1(data, asOf);
+    return plan && { plan, life: readLife(isRecord(data) ? data['life'] : null) };
   } catch {
     return null;
   }
@@ -44,14 +48,14 @@ export function planFromHash(hash: string, asOf: string): Plan | null | undefine
 
 export function planToFile(
   plan: Plan,
-  history: { checkIns?: CheckIn[]; decisions?: Decision[] } = {},
+  history: { checkIns?: CheckIn[]; decisions?: Decision[]; life?: Life } = {},
 ): string {
   return JSON.stringify({ app: APP, version: 2, plan, ...history }, null, 2);
 }
 
 export function planFromFile(
   content: string,
-): { plan: Plan; checkIns: CheckIn[]; decisions: Decision[] } | null {
+): (Opened & { checkIns: CheckIn[]; decisions: Decision[] }) | null {
   try {
     const data: unknown = JSON.parse(content);
     if (!isRecord(data) || data['app'] !== APP) return null;
@@ -61,6 +65,7 @@ export function planFromFile(
         plan,
         checkIns: readCheckIns(data['checkIns']),
         decisions: readDecisions(data['decisions']),
+        life: readLife(data['life']),
       }
     );
   } catch {

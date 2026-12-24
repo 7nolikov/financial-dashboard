@@ -12,7 +12,10 @@ import { ageRange } from '../state/range';
 import { useStore } from '../state/store';
 import { asThingsAre, pending } from '../state/decisions';
 import { hasPension } from '../state/next-steps';
-import { isLong, lastsUntil, missingAt } from '../state/lasts';
+import { answerOf, missingIn, tightest } from '../state/answer';
+import { missingAt } from '../state/lasts';
+import { applyLife } from '../state/life';
+import type { Lived } from '../state/lived';
 import { facts, shortAt } from '../state/trial';
 import { verdict, type Verdict } from '../state/verdict';
 import { DEFAULTS, type CheckIn, type Decision } from '../state/validate';
@@ -50,14 +53,12 @@ const yearsShort = (goal: number, startAgeMonths: number) => {
 
 /** The one answer: until what age, compared with the goal. */
 export function Headline({
-  plan,
-  evaluation,
+  lived: { base, path, plan, evaluation },
   since,
   decisions,
   rough,
 }: {
-  plan: Plan;
-  evaluation: Evaluation;
+  lived: Lived;
   since?: CheckIn;
   decisions: Decision[];
   /** Only the first questions are answered so far. */
@@ -65,21 +66,25 @@ export function Headline({
 }) {
   const euros = useStore((s) => s.euros);
   const { expected, cautious } = evaluation;
-  const [gap, next] = expected.results.shortfalls;
   const cautiousGap = cautious.results.shortfalls[0];
   const waiting = pending(decisions);
   const today = useMemo(() => {
     if (pending(decisions).length === 0) return null;
-    const now = asThingsAre(plan, decisions);
+    const now = applyLife(asThingsAre(base, decisions), path);
     return { plan: now, evaluation: evaluate(now) };
-  }, [plan, decisions]);
+  }, [base, path, decisions]);
   const reached = verdict(plan, evaluation);
   const fine = (v: Verdict) => v === 'tight' || v === 'holds';
   const state =
     today && fine(reached) && !fine(verdict(today.plan, today.evaluation)) ? 'planned' : reached;
   const goal = plan.planningAge;
   const now = expected.results.ageMonths;
-  const answer = lastsUntil(gap?.startAgeMonths, now, goal);
+  const answer = answerOf(expected.results, goal);
+  const { gap, early } = answer;
+  const next =
+    gap && expected.results.shortfalls.find((s) => s.startAgeMonths > gap.startAgeMonths);
+  const low = gap ? null : tightest(expected.points);
+  const until = !answer.passing && !answer.soon;
   const missing = (month: number) => missingAt(expected.points, month - now, euros);
 
   /** What the answer leaves out, where leaving it out can change the answer. */
@@ -109,16 +114,25 @@ export function Headline({
     <Card className="!p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span aria-hidden className="text-sm font-medium lg:text-base text-muted-foreground">
-          {waiting.length === 0 ? 'Money lasts' : 'As decided,'}
-          {gap ? (answer.soon ? ' about' : ' until about') : waiting.length > 0 && ' it lasts'}
+          {answer.passing
+            ? `${waiting.length === 0 ? 'Money' : 'As decided, money'} is short for`
+            : waiting.length === 0
+              ? 'Money lasts'
+              : 'As decided,'}
+          {!answer.passing &&
+            (gap ? (answer.soon ? ' about' : ' until about') : waiting.length > 0 && ' it lasts')}
         </span>
         <OutlookBadge state={state} />
       </div>
       <h1
-        className={`font-bold leading-[1.15] tracking-tight ${answer.soon ? 'text-[2rem]' : 'text-[2.6rem]'}`}
+        className={`font-bold leading-[1.15] tracking-tight ${until ? 'text-[2.6rem]' : 'text-[2rem]'}`}
       >
         <span className="sr-only">
-          {gap ? `Money lasts ${answer.soon ? '' : 'until '}about ` : 'Money lasts '}
+          {answer.passing
+            ? 'Money is short for '
+            : gap
+              ? `Money lasts ${answer.soon ? '' : 'until '}about `
+              : 'Money lasts '}
         </span>
         <span data-testid="money-lasts" data-until={answer.until}>
           {gap ? answer.text : `past age ${goal}`}
@@ -134,16 +148,22 @@ export function Headline({
             {goal}. <Missing first={missing(gap.startAgeMonths)} later={missing(goal * 12)} />
           </p>
         )}
+        {early && (
+          <p>
+            Before that you are short for {duration(early.months)} at {years(early.startAgeMonths)},
+            by <strong>{missingIn(expected.points, early, euros)}</strong>.
+          </p>
+        )}
         {gap && !gap.lasting && (
           <p>
-            Then you are short for {duration(gap.months)}, by{' '}
-            <strong>
-              {isLong(gap) && missing(gap.startAgeMonths) >= 1
-                ? `about ${roughMoney(missing(gap.startAgeMonths))} a month`
-                : `up to about ${roughMoney(gap.depth[euros])}`}
-            </strong>
-            . After that it recovers
-            {next ? `, until money falls short again at ${years(next.startAgeMonths)}` : ''}.
+            You miss <strong>{missingIn(expected.points, gap, euros)}</strong>
+            {gap.startAgeMonths - now < 24 &&
+              `, starting ${gap.startAgeMonths <= now ? 'now' : `in ${duration(gap.startAgeMonths - now)}`}`}
+            . Then it recovers
+            {next
+              ? `, until money falls short again at ${years(next.startAgeMonths)}`
+              : ` and lasts past ${goal}`}
+            .
           </p>
         )}
         {reached === 'holds' && (
@@ -153,6 +173,18 @@ export function Headline({
           </p>
         )}
         {reached === 'tight' && <p>You reach your goal of {goal} if things go as expected.</p>}
+        {low && (
+          <p data-testid="tightest">
+            At the tightest point, age <strong>{years(low.ageMonths)}</strong>, about{' '}
+            <strong>
+              {roughMoney(
+                expected.points[low.index]!.spendable /
+                  (euros === 'today' ? expected.points[low.index]!.index : 1),
+              )}
+            </strong>{' '}
+            is left.
+          </p>
+        )}
         {state !== 'noPension' && reached !== 'holds' && (
           <Uncertainty
             plan={plan}
@@ -196,10 +228,8 @@ function Today({
   /** The answer with the decisions counted in. */
   planned: string;
 }) {
-  const { ageMonths, shortfalls } = today.evaluation.expected.results;
-  const { text, soon } = lastsUntil(
-    shortfalls[0]?.startAgeMonths,
-    ageMonths,
+  const { gap, soon, passing, text } = answerOf(
+    today.evaluation.expected.results,
     today.plan.planningAge,
   );
   return (
@@ -210,7 +240,8 @@ function Today({
         `Without ${count === 1 ? 'it' : 'them'}, money lasts just as long.`
       ) : (
         <>
-          As things are today, money lasts {shortfalls.length > 0 && !soon && 'until '}
+          As things are today, money{' '}
+          {passing ? 'is short for ' : `lasts ${gap && !soon ? 'until ' : ''}`}
           <strong>{text}</strong>.
         </>
       )}
@@ -258,7 +289,7 @@ function Uncertainty({
 }: {
   plan: Plan;
   now: number;
-  answer: ReturnType<typeof lastsUntil>;
+  answer: ReturnType<typeof answerOf>;
   cautious?: number;
 }) {
   const { low, high, check } = useMemo(() => ageRange(plan), [plan]);
@@ -283,9 +314,11 @@ function Uncertainty({
         'This hardly changes if your numbers are a little off.'
       ) : (
         <>
-          It can be{' '}
+          {answer.passing ? 'Money can first fall short' : 'It can be'}{' '}
           <strong className="text-foreground">
-            {most === Infinity ? `anywhere from ${from} to ${to}` : `between ${from} and ${to}`}
+            {most === Infinity && !answer.passing
+              ? `anywhere from ${from} to ${to}`
+              : `between ${from} and ${to}`}
           </strong>{' '}
           if {reasons.join(' or ')}.{say(least) !== say(most) && ` Check your ${check} first.`}
         </>

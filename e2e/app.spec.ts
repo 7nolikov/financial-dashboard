@@ -21,6 +21,10 @@ const allScreens = [
   '',
   '#/plan',
   '#/what-if',
+  '#/life/add',
+  '#/life/new/home',
+  '#/life/new/separate',
+  '#/life/compare',
   '#/examples',
   '#/menu',
   '#/share',
@@ -50,7 +54,15 @@ test('a new visitor explores an example before any question', async ({ page }) =
   await expect(page.getByTestId('money-lasts')).not.toHaveText(before);
   expect((await savedPlan(page)) ?? null).toBeNull();
 
-  for (const screen of ['', '#/plan', '#/what-if', '#/examples']) {
+  for (const screen of [
+    '',
+    '#/plan',
+    '#/what-if',
+    '#/life/add',
+    '#/life/edit/home',
+    '#/life/compare',
+    '#/examples',
+  ]) {
     await page.goto(`./${screen}`);
     await expectNoSidewaysScroll(page);
     const { violations } = await new AxeBuilder({ page })
@@ -195,12 +207,7 @@ test('a what-if shows its effect, changes nothing, and can be kept or undone', a
 
   await page.getByRole('button', { name: /A little of each/ }).click();
   await expect(page.getByTestId('what-if-lasts')).toHaveText('past 95');
-  await openDetails(page, 'What if life changes?');
-  await page.getByRole('switch', { name: 'Have a child' }).click();
-  await expect(page.getByTestId('what-if-lasts')).not.toHaveText('past 95');
   expect(await savedPlan(page)).toEqual(before);
-
-  await page.getByRole('switch', { name: 'Have a child' }).click();
   await page.getByRole('button', { name: 'Keep in my plan' }).click();
   await expect(page.getByTestId('money-lasts')).toHaveText('past age 95');
   await page.getByRole('button', { name: 'Undo' }).click();
@@ -418,6 +425,7 @@ test('only contacts its own address (P1)', async ({ page, baseURL }) => {
 
 test('assumptions and limits are reachable from the result (H2)', async ({ page }) => {
   await startPlan(page);
+  await openDetails(page, 'What we assume');
   await page.getByRole('link', { name: 'How this is worked out' }).click();
   await expect(page.getByText('This is a planning tool, not financial advice.')).toBeVisible();
 });
@@ -637,7 +645,7 @@ test('a decision is kept, ticked off, taken back and asked about later', async (
 
   await page.getByRole('button', { name: /^Remove: Build a buffer/ }).click();
   await expect(step).toContainText('more in your buffer');
-  const removed = page.getByRole('listitem').filter({ hasText: 'Decision removed.' });
+  const removed = page.getByRole('listitem').filter({ hasText: 'Removed.' });
   await removed.getByRole('button', { name: 'Undo' }).click();
   await expect(buffer).toBeVisible();
 
@@ -749,20 +757,90 @@ for (const [answer, typed, spending, listed] of [
   });
 }
 
-test('a tested job loss shows its effect but never enters the plan', async ({ page }) => {
+const savedLife = (page: Page) =>
+  page.evaluate(() => JSON.parse(localStorage.getItem('flt-state') ?? '{}').state?.life);
+
+test('a big decision is tried, added, moved, compared and taken back (W19)', async ({ page }) => {
+  await startPlan(page, { pension: '1100', savings: '30000' });
+  const plan = await savedPlan(page);
+  const before = await page.getByTestId('money-lasts').innerText();
+  await page.getByRole('button', { name: 'Have a child' }).click();
+  await expect(page.getByTestId('life-impact')).toContainText(/less/);
+  expect((await savedLife(page)).paths).toEqual([[]]);
+  await page.getByRole('button', { name: 'Add to my life' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByTestId('money-lasts')).not.toHaveText(before);
+  await expect(page.getByTestId('life-decisions')).toContainText('Age 41');
+
+  await page
+    .getByTestId('life-decisions')
+    .getByRole('button', { name: /Have a child/ })
+    .click();
+  await page.getByRole('slider', { name: 'Your age then' }).fill('45');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('life-decisions')).toContainText('Age 45');
+  await page.reload();
+  await expect(page.getByTestId('life-decisions')).toContainText('Age 45');
+
+  await page.getByRole('button', { name: 'Compare with another path' }).click();
+  await page.getByRole('button', { name: 'Without “Have a child”' }).click();
+  await expect(page.getByTestId('compare')).toContainText('Have a child, 45');
+  await page.getByRole('button', { name: 'Keep only B' }).click();
+  await expect(page.getByTestId('money-lasts')).toHaveText(before);
+  await expect.poll(async () => (await savedLife(page)).paths).toEqual([[]]);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByRole('button', { name: 'Compare the two paths' })).toBeVisible();
+  // Decisions are laid over the numbers and never written into them.
+  expect(await savedPlan(page)).toEqual(plan);
+});
+
+test('a test of bad luck shows its effect and never changes the result', async ({ page }) => {
   await startPlan(page, { pension: '1000' });
-  const before = await savedPlan(page);
-  await openTab(page, 'What if');
-  await openDetails(page, 'What if life changes?');
-  await page.getByRole('switch', { name: 'Lose my job for a year' }).click();
-  await expect(page.getByRole('button', { name: 'Undo all' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Keep in my plan' })).toHaveCount(0);
-  await page.getByRole('slider', { name: 'Everyday spending' }).fill('-100');
-  await page.getByRole('button', { name: 'Keep in my plan' }).click();
-  await expect(page.getByText(/only a test, so it is left out/)).toBeVisible();
-  const after = await savedPlan(page);
-  expect(after.incomes).toEqual(before.incomes);
-  expect(after.expenses[0].amount).toBe(1800);
+  const before = await page.getByTestId('money-lasts').innerText();
+  await page.goto('./#/life/new/job/45');
+  await expect(page.getByRole('slider', { name: 'Your age then' })).toHaveValue('45');
+  await page.getByRole('button', { name: 'Add this test' }).click();
+  await expect(page.getByTestId('life-tests')).toContainText('Lose my job');
+  await expect(page.getByTestId('life-tests')).toContainText(/less|Short for/);
+  await expect(page.getByTestId('money-lasts')).toHaveText(before);
+});
+
+test('a decision can be added at the age picked in the chart', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  await page.getByRole('slider', { name: 'Look at age' }).fill('120');
+  await page.getByRole('button', { name: 'Add a big decision at 50' }).click();
+  await page.getByRole('button', { name: 'Pay a big one-time cost' }).click();
+  await page.getByRole('button', { name: 'Add to my life' }).click();
+  await expect(page.getByTestId('life-decisions')).toContainText('Age 50');
+  await expect(page.getByTestId('life-strip')).toBeVisible();
+});
+
+test('decisions of an example can be changed, and nothing is saved', async ({ page }) => {
+  await page.goto('./');
+  const list = page.getByTestId('life-decisions');
+  await list.getByRole('button', { name: /Buy a home/ }).click();
+  await page.getByRole('button', { name: 'Remove' }).click();
+  await expect(list).not.toContainText('Buy a home');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(list).toContainText('Buy a home');
+  expect((await savedPlan(page)) ?? null).toBeNull();
+  await startPlan(page, { pension: '1000' });
+  expect((await savedLife(page)).paths).toEqual([[]]);
+});
+
+test('at a check-in, a decision whose age has come becomes part of the plan', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-05-25T12:00:00'));
+  await startPlan(page, { pension: '1000' });
+  await page.goto('./#/life/new/child/41');
+  await page.getByRole('button', { name: 'Add to my life' }).click();
+  await page.clock.setFixedTime(new Date('2027-06-10T12:00:00'));
+  await page.reload();
+  await page.goto('./#/plan/balances');
+  await expect(page.getByLabel('Child, a month')).toHaveValue('500');
+  await page.getByLabel('Child, a month').fill('450');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect.poll(async () => (await savedLife(page)).paths).toEqual([[]]);
+  expect((await savedPlan(page)).expenses.at(-1)).toMatchObject({ label: 'Child', amount: 450 });
 });
 
 test('a form asks for little, and keeps the rest at hand', async ({ page }) => {

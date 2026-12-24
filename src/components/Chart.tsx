@@ -1,7 +1,7 @@
 import { curveLinear } from '@visx/curve';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
-import { ChevronDown, ImageDown } from 'lucide-react';
+import { ChevronDown, ImageDown, Plus, type LucideIcon } from 'lucide-react';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { toast } from 'sonner';
 import type { Evaluation, Plan } from '../engine';
@@ -32,13 +32,22 @@ export function Chart({
   plan,
   evaluation,
   before,
+  beforeName = 'Without changes',
+  marks: steps = [],
+  onAdd,
 }: {
   plan: Plan;
   evaluation: Evaluation;
-  /** The plan without the changes being tried, for comparison. */
+  /** Another life to compare with. */
   before?: Evaluation;
+  beforeName?: string;
+  /** Big decisions, drawn under the age at which they happen. */
+  marks?: { age: number; icon: LucideIcon }[];
+  /** Adds something at the age that is picked. */
+  onAdd?: (age: number) => void;
 }) {
   const KEYS = before ? ALL_KEYS : ALL_KEYS.filter((k) => k !== 'before');
+  const nameOf = (k: Key) => (k === 'before' ? beforeName : SERIES[k].label);
   const [range, setRange] = useState<Range>('all');
   const euros = useStore((s) => s.euros);
   const todaysEuros = euros === 'today';
@@ -148,6 +157,17 @@ export function Chart({
     });
   const missing = (short: Row['short']) =>
     short && `about ${roughMoney(short.amount)} ${short.monthly ? 'a month missing' : 'short'}`;
+  /** Big decisions at nearly the same age stand side by side, inside the plot. */
+  const strip = steps
+    .filter((s) => inView(s.age * 12) || s.age === years(now))
+    .sort((a, b) => a.age - b.age)
+    .map((s) => ({ ...s, at: Math.max(0, x(Math.max(now, s.age * 12))) }));
+  strip.forEach((s, i) => {
+    if (i > 0) s.at = Math.max(s.at, strip[i - 1]!.at + 26);
+  });
+  for (let i = strip.length - 1, edge = innerW; i >= 0; i--, edge -= 26)
+    strip[i]!.at = Math.min(strip[i]!.at, edge);
+  const addAt = Math.max(years(now) + 1, years(row.ageMonths));
   /** Events at the same age are named together. */
   const keyDates = new Map<string, string[]>();
   for (const e of events.filter((e) => e.key && e.ageMonths > now).slice(0, 5)) {
@@ -159,7 +179,7 @@ export function Chart({
     <Card className="lg:!p-5 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
       <div ref={card} className="bg-card lg:flex lg:min-h-[440px] lg:flex-1 lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
+          <div className="flex flex-wrap items-baseline gap-x-2">
             <h2 className="text-xl font-bold tracking-tight">Your money over time</h2>
             <p className="text-sm text-muted-foreground">
               {todaysEuros ? "At today's prices" : 'With inflation'}
@@ -190,7 +210,7 @@ export function Chart({
               <p key={k} className="min-w-0">
                 <span className="flex items-center gap-x-1.5 text-muted-foreground">
                   <Swatch k={k} />
-                  <span className="truncate">{SERIES[k].label}</span>
+                  <span className="truncate">{nameOf(k)}</span>
                 </span>
                 {/* Every line starts from the same money, so today it is said once. */}
                 <strong className="block truncate font-semibold tabular-nums">
@@ -205,7 +225,7 @@ export function Chart({
           </div>
         </div>
 
-        <div ref={ref} className="relative mt-1 h-[248px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+        <div ref={ref} className="relative mt-1 h-[232px] lg:h-auto lg:min-h-[200px] lg:flex-1">
           {/* Lies over the chart, on the side away from the pointer. */}
           <div
             aria-live="polite"
@@ -384,20 +404,45 @@ export function Chart({
             </g>
           </svg>
         </div>
+        {strip.length > 0 && (
+          <div aria-hidden className="relative h-7" data-testid="life-strip">
+            {strip.map(({ at, icon: Icon }, i) => (
+              <span
+                key={i}
+                className="absolute grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 border-card bg-primary text-white"
+                style={{ left: padLeft + at }}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      <label className="mt-1 flex flex-wrap items-center gap-x-3 text-sm">
-        <span className="shrink-0">Look at age</span>
-        <input
-          type="range"
-          min={0}
-          max={rows.length - 1}
-          value={index}
-          onChange={(e) => setPicked(Number(e.target.value))}
-          aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${roughMoney(row.spendable, 3)}${row.short ? `, ${missing(row.short)}` : ''}`}
-          className="h-11 min-w-[7rem] flex-1 accent-primary"
-        />
-      </label>
+      <div className="mt-1 flex items-center gap-x-3 text-sm">
+        <label className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+          <span className="shrink-0">Look at age</span>
+          <input
+            type="range"
+            min={0}
+            max={rows.length - 1}
+            value={index}
+            onChange={(e) => setPicked(Number(e.target.value))}
+            aria-valuetext={`Age ${years(row.ageMonths)}, spendable money ${roughMoney(row.spendable, 3)}${row.short ? `, ${missing(row.short)}` : ''}`}
+            className="h-11 min-w-[6rem] flex-1 accent-primary"
+          />
+        </label>
+        {onAdd && (
+          <button
+            type="button"
+            onClick={() => onAdd(addAt)}
+            className="inline-flex min-h-[44px] min-w-[5.5rem] shrink-0 items-center justify-center gap-1 rounded-xl bg-accent px-3 font-semibold text-primary"
+          >
+            <Plus aria-hidden className="h-4 w-4" />
+            <span className="sr-only">Add a big decision </span>at {addAt}
+          </button>
+        )}
+      </div>
 
       {keyDates.size > 0 && (
         <p className="flex flex-wrap gap-x-4 text-sm text-muted-foreground" data-testid="key-dates">
@@ -421,7 +466,7 @@ export function Chart({
               className={`inline-flex min-h-[44px] items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors ${shown[k] ? 'border-primary/50 bg-accent text-foreground' : 'border-border text-muted-foreground hover:bg-muted'}`}
             >
               <Swatch k={k} />
-              {SERIES[k].label}
+              {nameOf(k)}
             </button>
           ))}
           <EuroChoice className="lg:ml-auto" />
@@ -468,7 +513,7 @@ export function Chart({
                   </th>
                   {KEYS.map((k) => (
                     <th key={k} scope="col" className="py-1 pl-3">
-                      {SERIES[k].label}
+                      {nameOf(k)}
                     </th>
                   ))}
                   {gap && (

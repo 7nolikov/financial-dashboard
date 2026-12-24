@@ -20,8 +20,8 @@ export function Decisions({ plan }: { plan: Plan }) {
   const remove = (d: Decision) =>
     withUndo(
       isCounted(d) && canWithdraw(d) && !d.done
-        ? 'Decision removed. Your plan no longer counts on it.'
-        : 'Decision removed.',
+        ? 'Removed. Your plan no longer counts on it.'
+        : 'Removed.',
       () =>
         keepChanges(
           // Something that has already happened stays in the plan.
@@ -32,7 +32,7 @@ export function Decisions({ plan }: { plan: Plan }) {
 
   return (
     <Card>
-      <h2 className="text-lg font-bold tracking-tight">My decisions</h2>
+      <h2 className="text-lg font-bold tracking-tight">My to-do list</h2>
       <p className="text-sm text-muted-foreground">
         {open.some(isCounted)
           ? 'Your result already counts on these. Tick them off once they are real.'

@@ -124,6 +124,7 @@ async function copy(text: string, message: string) {
 }
 
 export function Share({ plan }: { plan: Plan | null }) {
+  const life = useStore((s) => s.life);
   const [agreed, setAgreed] = useState(false);
   const url = appURL();
   return (
@@ -157,6 +158,7 @@ export function Share({ plan }: { plan: Plan | null }) {
           <ul className="list-disc space-y-1 pl-5 text-sm">
             <li>every income, expense, balance and debt, with the names you gave them</li>
             <li>the value of your home and your retirement age</li>
+            <li>the big decisions and tests you added, such as a child or a separation</li>
             <li>the month and year you were born (not the day)</li>
           </ul>
           <p className="text-sm">
@@ -179,9 +181,9 @@ export function Share({ plan }: { plan: Plan | null }) {
                 data-testid="plan-link"
                 tabIndex={0}
               >
-                {planLink(plan)}
+                {planLink(plan, life)}
               </p>
-              <Button onClick={() => copy(planLink(plan), 'Link to your full plan copied.')}>
+              <Button onClick={() => copy(planLink(plan, life), 'Link to your full plan copied.')}>
                 Copy link to my full plan
               </Button>
             </>
@@ -201,6 +203,31 @@ export function Help() {
           It starts from what you have today and goes month by month: money in, money out, debts,
           saving. If cash runs out, investments are sold. If those run out too, that month is short.
         </p>
+      </section>
+      <section>
+        <h2>Big decisions</h2>
+        <ul>
+          <li>
+            Each decision changes the plan from the age you choose. They are worked out in the order
+            of life, each on top of the ones before it, with the same rules as everything else.
+          </li>
+          <li>
+            The line under a decision compares your life with it and without it. All the others
+            stay.
+          </li>
+          <li>
+            Two paths share your numbers and tests. Only the decisions differ. We show both and do
+            not say which is better.
+          </li>
+          <li>Bad luck is a test. It is never counted in your result.</li>
+          <li>
+            Starting amounts are round examples, not statistics. Prices, fees, benefits and leave
+            differ by country, so put in your own.
+          </li>
+          <li>
+            At a check-in, a decision whose age has come turns into ordinary entries of your plan.
+          </li>
+        </ul>
       </section>
       <section>
         <h2>The rules</h2>
@@ -321,13 +348,22 @@ export function Help() {
       <section>
         <h2>What it cannot tell you</h2>
         <ul>
-          <li>Tax changes, benefits, illness, divorce and changing loan rates are not included.</li>
           <li>
-            Changing your retirement age in My plan leaves your state pension as you entered it.
-            What if lowers it for you.
+            Tax changes and changing loan rates are not included. Benefits count only if you enter
+            them.
+          </li>
+          <li>
+            Changing your retirement age in My plan leaves your state pension as you entered it. As
+            a big decision it is lowered for you.
           </li>
           <li>Real returns go up and down. Bad early years hurt more than a smooth line shows.</li>
-          <li>It plans for one person. For a couple, enter your shared totals with care.</li>
+          <li>
+            With “Live with a partner” it plans for a couple until your own goal age. It counts all
+            money as shared, and works out one home at a time.
+          </li>
+          <li>
+            Decisions happen at whole ages. A shortage of a few weeks within a month is not seen.
+          </li>
         </ul>
         <p className="mt-2 font-medium">This is a planning tool, not financial advice.</p>
       </section>

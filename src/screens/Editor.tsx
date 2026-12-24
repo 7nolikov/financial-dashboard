@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { monthsBetween, type Plan } from '../engine';
 import { withUndo } from '../components/actions';
 import {
@@ -19,7 +20,7 @@ import { amountKey, dueEvents, estimateOwed, type DueEvent } from '../state/bala
 import { describeDecision, withdraw } from '../state/decisions';
 import { currentMonth } from '../state/clock';
 import { saveBalances, useStore, type ListName, type Lists } from '../state/store';
-import { changeSpending, facts } from '../state/trial';
+import { absorbDue, changeSpending, facts } from '../state/trial';
 import type { Draft, Field } from '../ui/draft';
 import { Form } from '../ui/form';
 import { money, monthName } from '../ui/format';
@@ -136,8 +137,17 @@ export function SettingsEditor({ plan, name }: { plan: Plan; name: SettingsName 
  * month that includes pay, pensions and spending: old amounts would quietly be read as
  * amounts at new prices.
  */
-export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: () => void }) {
+export function BalancesEditor({
+  plan: saved,
+  onDone = close,
+}: {
+  plan: Plan;
+  onDone?: () => void;
+}) {
   const today = currentMonth();
+  const life = useStore((s) => s.life);
+  // Big decisions whose age has come are real life now, so the form asks about them too.
+  const { plan, life: ahead } = useMemo(() => absorbDue(saved, life, today), [saved, life, today]);
   const due = dueEvents(plan, today);
   const keyOf = (kind: DueEvent['kind']) => due.find((e) => e.kind === kind)?.key;
   const [bought, sold] = [keyOf('buy'), keyOf('sell')];
@@ -290,7 +300,8 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
             }))
             .filter((_, i) => fate(`decision-${i}`) !== 'dropped'),
           {
-            before: (p) => dropped.reduceRight(withdraw, p),
+            before: () => dropped.reduceRight(withdraw, plan),
+            life: ahead,
             after: (p) => (stillToCut > 0 ? changeSpending(p, -stillToCut) : p),
           },
         );

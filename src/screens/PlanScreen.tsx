@@ -28,7 +28,7 @@ export function PlanScreen() {
           variant="secondary"
           onClick={() => {
             withUndo('This is now your plan. Change any number you like.', () =>
-              setPlan(preview.plan),
+              setPlan(preview.plan, preview.life ? { life: preview.life } : {}),
             );
             navigate('/plan', { replace: true });
           }}
