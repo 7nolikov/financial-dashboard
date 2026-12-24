@@ -137,7 +137,7 @@ function Shell() {
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
       <header className="safe-top safe-x shrink-0 border-b border-border bg-card">
-        <div className="flex min-h-[52px] items-center gap-2 pl-4 pr-1">
+        <div className="flex min-h-[52px] flex-wrap items-center gap-x-2 pl-4 pr-1">
           <span className="font-semibold">Financial Life Tracker</span>
           {wide && step === null && <Tabs tab={tab} className="ml-6 flex gap-1" />}
           <button

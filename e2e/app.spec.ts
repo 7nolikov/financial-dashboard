@@ -208,7 +208,11 @@ test('text at 200% stays inside the screen (M11)', async ({ page }) => {
   await startPlan(page);
   for (const screen of [...allScreens, '#/start/5']) {
     await page.goto(`./${screen}`);
-    await page.evaluate(() => document.documentElement.style.setProperty('font-size', '32px'));
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px';
+      // System fonts differ in width; check with a wide one on every machine.
+      document.body.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif';
+    });
     await expectNoSidewaysScroll(page);
   }
 });
@@ -296,13 +300,18 @@ test('a vertical swipe on the chart scrolls the page (M7)', async ({
   const before = await top();
   const box = (await chart.boundingBox())!;
   const cdp = await context.newCDPSession(page);
-  await cdp.send('Input.synthesizeScrollGesture', {
-    x: 180,
-    y: box.y + box.height / 2,
-    yDistance: -120,
-    gestureSourceType: 'touch',
-  });
-  expect(await top()).toBeGreaterThan(before + 60);
+  // Real touch events: Chrome's synthetic scroll gesture scrolls nothing on Linux.
+  const x = 180;
+  const y = box.y + box.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let moved = 10; moved <= 120; moved += 10) {
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchMove',
+      touchPoints: [{ x, y: y - moved }],
+    });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(top).toBeGreaterThan(before + 60);
 });
 
 test('starts offline with the HTTP cache off (D4)', async ({ page, context, browserName }) => {

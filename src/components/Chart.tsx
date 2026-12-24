@@ -144,7 +144,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
         >
           <p className="font-semibold">{index === 0 ? 'Now' : `Age ${years(row.ageMonths)}`}</p>
           {visible.map((k) => (
-            <p key={k} className="flex items-baseline gap-1.5">
+            <p key={k} className="flex flex-wrap items-baseline gap-x-1.5">
               <Swatch k={k} />
               <span className="text-muted-foreground">{SERIES[k].label}</span>
               <strong className="font-semibold tabular-nums">{money(row[k])}</strong>
