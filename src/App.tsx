@@ -10,8 +10,10 @@ import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
 import { Scenarios } from './screens/Scenarios';
 import { Start } from './screens/Start';
+import { nextStep } from './screens/start-steps';
 import { Welcome } from './screens/Welcome';
 import { currentMonth } from './state/clock';
+import { useShown } from './state/shown';
 import { useStorageStatus, useStore } from './state/store';
 import { planFromHash } from './state/transfer';
 import { Button, Notice, Sheet } from './ui/kit';
@@ -81,8 +83,7 @@ function Shell() {
   usePlanLinks();
   const path = usePath();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const plan = useStore((s) => s.plan);
-  const preview = useStore((s) => s.preview);
+  const { preview, active, hasPlan } = useShown();
   const needsBalances = useStore((s) => s.needsBalances);
   const parts = path.split('/').filter(Boolean);
   const sheet = useSheet(parts);
@@ -101,7 +102,6 @@ function Shell() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
 
-  const active = preview?.plan ?? plan;
   const evaluation = useMemo(() => (active ? evaluate(active) : null), [active]);
   const waiting = needsBalances && !preview;
 
@@ -120,7 +120,8 @@ function Shell() {
     ) : tab === 'plan' && active && !waiting ? (
       <PlanScreen />
     ) : null;
-  const tabTitle = TABS.find((t) => t.id === tab)!.label;
+  const tabTitle =
+    tab === 'plan' && preview?.summary ? 'Example plan' : TABS.find((t) => t.id === tab)!.label;
 
   const main =
     step !== null ? (
@@ -156,6 +157,7 @@ function Shell() {
         <div className="lg:min-h-0 lg:flex-1">{main}</div>
       </main>
 
+      {!hasPlan && active && step === null && <StartBar />}
       {!wide && step === null && (
         <Tabs
           tab={tab}
@@ -176,6 +178,27 @@ function Shell() {
           </Sheet>
         )
       )}
+    </div>
+  );
+}
+
+/** Always at hand while looking at an example; nothing is asked before it is pressed. */
+function StartBar() {
+  const draft = useStore((s) => s.startDraft);
+  const begun = Object.keys(draft).length > 0;
+  return (
+    <div className="safe-x shrink-0 border-t border-border bg-card">
+      <div className="flex flex-wrap items-center justify-center gap-x-4 px-4 py-2">
+        <p className="hidden text-sm text-muted-foreground sm:block">
+          Five questions. No account. Saved only in this browser.
+        </p>
+        <Button
+          className="w-full sm:w-auto"
+          onClick={() => navigate(`/start/${begun ? nextStep(draft) : 1}`)}
+        >
+          {begun ? 'Continue my plan' : 'Start my plan'}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -210,7 +233,7 @@ function Banners() {
   const { damaged, saveFailed } = useStorageStatus();
   return (
     <>
-      {preview && (
+      {preview && (plan || !preview.summary) && (
         <div className="flex items-center gap-2 bg-indigo-700 py-1 pl-4 pr-2 text-sm text-white">
           <span className="min-w-0 flex-1">
             Viewing: <strong>{preview.title}</strong>

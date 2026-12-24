@@ -13,6 +13,9 @@ export const STATE_VERSION = 2;
 /** Raw answers of the first-use steps, kept so an interrupted visit loses nothing. */
 export type StartDraft = Record<string, string | boolean>;
 
+/** Show amounts at today's prices, or in the euros of each future year. */
+export type EuroMode = 'today' | 'future';
+
 type Saved = {
   plan: Plan | null;
   /** Built from the five first-use answers only. */
@@ -22,6 +25,7 @@ type Saved = {
   startDraft: StartDraft;
   /** The "protect your data" explanation is shown once. */
   safetyTipSeen: boolean;
+  euros: EuroMode;
 };
 
 export type Lists = {
@@ -33,7 +37,12 @@ export type Lists = {
 export type ListName = keyof Lists;
 
 /** An example or a shared plan being looked at. Never replaces the user's own. */
-export type Preview = { title: string; plan: Plan };
+export type Preview = {
+  title: string;
+  /** Only examples have one. */
+  summary?: string;
+  plan: Plan;
+};
 
 type Store = Saved & {
   preview: Preview | null;
@@ -46,6 +55,7 @@ type Store = Saved & {
   setPreview: (preview: Preview | null) => void;
   setStartDraft: (draft: StartDraft) => void;
   markSafetyTipSeen: () => void;
+  setEuros: (euros: EuroMode) => void;
 };
 
 const EMPTY: Saved = {
@@ -54,6 +64,7 @@ const EMPTY: Saved = {
   needsBalances: false,
   startDraft: {},
   safetyTipSeen: false,
+  euros: 'today',
 };
 
 /** Problems with this browser's storage. Separate, so reporting one never saves. */
@@ -86,6 +97,7 @@ export function readSaved(raw: unknown): Saved {
     needsBalances: plan !== null && raw['needsBalances'] === true,
     startDraft: draft,
     safetyTipSeen: raw['safetyTipSeen'] === true,
+    euros: raw['euros'] === 'future' ? 'future' : 'today',
   };
 }
 
@@ -171,22 +183,27 @@ export const useStore = create<Store>()(
           });
           set({ rough: false });
         },
-        deletePlan: () => set({ ...EMPTY, safetyTipSeen: get().safetyTipSeen, preview: null }),
+        deletePlan: () => {
+          const { safetyTipSeen, euros } = get();
+          set({ ...EMPTY, safetyTipSeen, euros, preview: null });
+        },
         setPreview: (preview) => set({ preview }),
         setStartDraft: (startDraft) => set({ startDraft }),
         markSafetyTipSeen: () => set({ safetyTipSeen: true }),
+        setEuros: (euros) => set({ euros }),
       };
     },
     {
       name: STORAGE_KEY,
       version: STATE_VERSION,
       storage,
-      partialize: ({ plan, rough, needsBalances, startDraft, safetyTipSeen }) => ({
+      partialize: ({ plan, rough, needsBalances, startDraft, safetyTipSeen, euros }) => ({
         plan,
         rough,
         needsBalances,
         startDraft,
         safetyTipSeen,
+        euros,
       }),
     },
   ),

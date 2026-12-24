@@ -1,71 +1,12 @@
 import type { Plan } from '../engine';
 import { currentMonth } from '../state/clock';
 import { useStore, type StartDraft } from '../state/store';
-import { DEFAULTS, LIMITS, newId } from '../state/validate';
-import { readDraft, type Errors, type Field, type Values } from '../ui/draft';
+import { DEFAULTS, newId } from '../state/validate';
+import { readDraft } from '../ui/draft';
 import { Form } from '../ui/form';
 import { Button } from '../ui/kit';
 import { goBack, navigate } from '../ui/route';
-
-type Step = { title: string; help: string; fields: Field[]; check?: (v: Values) => Errors };
-
-const STEPS: Step[] = [
-  {
-    title: 'When were you born?',
-    help: 'Your age decides how far ahead we look.',
-    fields: [{ name: 'birthDate', label: 'Date of birth', type: 'date' }],
-    check: (v): Errors => {
-      const age = Number(currentMonth().slice(0, 4)) - Number(String(v['birthDate']).slice(0, 4));
-      return age < 16 || age > 94 ? { birthDate: 'Enter an age between 16 and 94.' } : {};
-    },
-  },
-  {
-    title: 'What do you take home each month?',
-    help: 'Pay after tax. Enter 0 if you do not work now. Rough numbers are fine.',
-    fields: [{ name: 'pay', label: 'Monthly take-home pay', type: 'money' }],
-  },
-  {
-    title: 'What do you spend each month?',
-    help: 'Everything: housing, food, bills, loan payments, fun.',
-    fields: [{ name: 'spending', label: 'Monthly spending', type: 'money' }],
-  },
-  {
-    title: 'How much do you have saved?',
-    help: 'Money you could use today. You can add investments and pensions later.',
-    fields: [{ name: 'savings', label: 'Savings', type: 'money' }],
-  },
-  {
-    title: 'What state pension do you expect?',
-    help: 'Your national pension statement usually shows it. Use the monthly amount after tax.',
-    fields: [
-      {
-        name: 'pension',
-        label: 'Monthly state pension',
-        type: 'money',
-        when: (d) => d['pensionUnknown'] !== true,
-      },
-      {
-        name: 'pensionUnknown',
-        label: "I don't know",
-        type: 'check',
-        hint: 'We will count it as 0 and say so in the result.',
-      },
-      {
-        name: 'retirementAge',
-        label: 'Age you stop working',
-        type: 'age',
-        min: LIMITS.retirement.min,
-        max: LIMITS.retirement.max,
-      },
-      { name: 'pensionAge', label: 'Age the pension starts', type: 'age', min: 50, max: 80 },
-    ],
-  },
-];
-
-const PREFILLED: StartDraft = {
-  retirementAge: String(DEFAULTS.retirementAge),
-  pensionAge: String(DEFAULTS.pensionAge),
-};
+import { PREFILLED, STEPS } from './start-steps';
 
 function buildPlan(draft: StartDraft): Plan | null {
   const { values: v, errors } = readDraft(
@@ -139,6 +80,11 @@ export function Start({ step }: { step: number }) {
       />
       <h1 className="text-2xl font-bold leading-tight">{current.title}</h1>
       <p className="text-muted-foreground">{current.help}</p>
+      {step === 1 && (
+        <p className="text-sm text-muted-foreground">
+          No account. Your answers are saved only in this browser. This is not financial advice.
+        </p>
+      )}
       <Form
         key={step}
         id={`start-${step}`}

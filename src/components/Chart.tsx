@@ -1,11 +1,12 @@
 import { curveLinear } from '@visx/curve';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { toast } from 'sonner';
 import type { Evaluation, MonthPoint, Plan } from '../engine';
 import { money, shortMoney, years } from '../ui/format';
-import { Button, Card } from '../ui/kit';
+import { useStore } from '../state/store';
+import { Button, Card, Choice, EuroChoice } from '../ui/kit';
 import { lifeEvents } from './events';
 
 /** Validated for colour-blind separation and contrast on white; see docs/DESIGN.md. */
@@ -26,7 +27,7 @@ const PAD = { left: 52, right: 12, top: 12, bottom: 28 };
 
 export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
   const [range, setRange] = useState<Range>('all');
-  const [todaysEuros, setTodaysEuros] = useState(true);
+  const todaysEuros = useStore((s) => s.euros) === 'today';
   const [shown, setShown] = useState<Record<Key, boolean>>({
     spendable: true,
     cautious: true,
@@ -126,7 +127,12 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
     <Card className="lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
       <div ref={card} className="bg-card lg:flex lg:min-h-[340px] lg:flex-1 lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">Your money over time</h2>
+          <div>
+            <h2 className="text-lg font-semibold">Your money over time</h2>
+            <p className="text-sm text-muted-foreground">
+              {todaysEuros ? "At today's prices" : 'With inflation'}
+            </p>
+          </div>
           <Choice
             label="Period"
             value={range}
@@ -259,15 +265,9 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
             {SERIES[k].label}
           </button>
         ))}
-        <Choice
-          label="Euros"
-          value={todaysEuros ? 'today' : 'future'}
-          onChange={(v) => setTodaysEuros(v === 'today')}
-          options={[
-            ['today', "Today's €"],
-            ['future', 'Future €'],
-          ]}
-        />
+        <div className="lg:hidden">
+          <EuroChoice />
+        </div>
       </div>
 
       {events.length > 0 && (
@@ -347,42 +347,11 @@ function Swatch({ k }: { k: Key }) {
   );
 }
 
-function Choice<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: [T, string][];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div
-      role="group"
-      aria-label={label}
-      className="flex max-w-full flex-wrap rounded-lg border border-border"
-    >
-      {options.map(([v, text]) => (
-        <button
-          key={v}
-          type="button"
-          aria-pressed={v === value}
-          onClick={() => onChange(v)}
-          className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${v === value ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function useSize() {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 320, height: 240, textScale: 1 });
-  useEffect(() => {
+  // Before the first paint, so the chart never shows at the wrong width.
+  useLayoutEffect(() => {
     const el = ref.current!;
     const measure = () => {
       // Axis labels follow the reader's text size, up to 200%.

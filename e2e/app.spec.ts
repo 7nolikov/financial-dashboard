@@ -24,6 +24,41 @@ const allScreens = [
   '#/plan/balances',
 ];
 
+test('a new visitor explores an example before any question', async ({ page }) => {
+  await page.goto('./');
+  await expect(page.getByText('This is an example.')).toBeVisible();
+  await expect(page.getByTestId('money-lasts')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Start my plan' })).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('main input:not([type=range])')).toHaveCount(0);
+
+  await openTab(page, 'My plan');
+  await expect(page.getByText('Groceries')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Groceries/ })).toHaveCount(0);
+  await page.goto('./#/scenarios');
+  await page.getByRole('button', { name: /Homeowner with a mortgage/ }).click();
+  await expect(page.getByText('Homeowner with a mortgage:')).toBeVisible();
+  expect((await savedPlan(page)) ?? null).toBeNull();
+
+  for (const screen of ['', '#/plan', '#/scenarios']) {
+    await page.goto(`./${screen}`);
+    await expectNoSidewaysScroll(page);
+    const { violations } = await new AxeBuilder({ page })
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    expect(violations.map((v) => `${screen} ${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
+  }
+});
+
+test('a half-finished start continues where it stopped', async ({ page }) => {
+  await page.goto('./');
+  await page.getByRole('button', { name: 'Start my plan' }).click();
+  await page.getByLabel('Date of birth').fill('1986-05-20');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.goto('./#/');
+  await page.getByRole('button', { name: 'Continue my plan' }).click();
+  await expect(page.getByLabel('Monthly take-home pay')).toBeVisible();
+});
+
 test('five answers give a result that fits the first screen (M2, M3)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -32,7 +67,8 @@ test('five answers give a result that fits the first screen (M2, M3)', async ({ 
   await expect(page.getByTestId('money-lasts')).toBeInViewport({ ratio: 1 });
   await expect(page.getByText('This is a rough estimate.')).toBeVisible();
   await expect(page.getByText('No state pension is entered, so it counts as 0.')).toBeVisible();
-  expect(errors).toEqual([]);
+  // Safari reports and skips this viewport setting, which is meant for Android keyboards.
+  expect(errors.filter((e) => !e.includes('"interactive-widget" not recognized'))).toEqual([]);
 });
 
 test('hand-checked result: €120,000 covers a €500 gap for 20 years (R8)', async ({ page }) => {
@@ -291,14 +327,20 @@ test('chart: buttons, slider and series', async ({ page }) => {
   );
 });
 
-test('switching euros changes the chart only, never the answers (C1)', async ({ page }) => {
-  await startPlan(page);
-  const answers = () =>
-    page.locator('main section').filter({ hasText: 'Money lasts until' }).innerText();
-  const before = await answers();
-  await page.getByRole('slider', { name: 'Look at age' }).fill('240');
-  await page.getByRole('button', { name: 'Future €' }).click();
-  expect(await answers()).toBe(before);
+test('both price modes give the same ages; only amounts differ (C1)', async ({ page }) => {
+  await startPlan(page, { pension: '1000' });
+  const mode = (name: string) => page.getByRole('button', { name }).first();
+  const gap = page.getByText(/^€[\d,]+ a month$/);
+  await expect(page.getByTestId('money-lasts')).toHaveText(/^age \d+$/);
+  const age = await page.getByTestId('money-lasts').innerText();
+  await expect(gap).toHaveText('€900 a month');
+
+  await mode('With inflation').click();
+  await expect(page.getByText('Amounts are the euros of those future years.')).toBeVisible();
+  await expect(page.getByTestId('money-lasts')).toHaveText(age);
+  await expect(gap).not.toHaveText('€900 a month');
+  await page.reload();
+  await expect(mode('With inflation')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a vertical swipe on the chart scrolls the page (M7)', async ({

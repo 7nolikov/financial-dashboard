@@ -1,5 +1,5 @@
 import { EXAMPLES } from '../state/examples';
-import { currentMonth } from '../state/clock';
+import { previewOf } from '../state/shown';
 import { useStore } from '../state/store';
 import { Card } from '../ui/kit';
 import { navigate } from '../ui/route';
@@ -17,7 +17,7 @@ export function Scenarios() {
               key={e.id}
               type="button"
               onClick={() => {
-                setPreview({ title: e.title, plan: e.build(currentMonth()) });
+                setPreview(previewOf(e));
                 navigate('/');
               }}
               className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"

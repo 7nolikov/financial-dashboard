@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cautiousPlan, evaluate, projectPlan, summarize, type Plan } from '../../src/engine';
+import { EXAMPLES } from '../../src/state/examples';
 import { debt, expense, income, investment, plan } from './helpers';
 
 const run = (p: Plan) => {
@@ -89,9 +90,46 @@ describe('reference examples (ADR-0003)', () => {
       expenses: [expense(1900)],
     });
     const { results } = run(p);
-    expect(results.retirement!.gap).toBeCloseTo(500, 2);
+    expect(results.retirement!.gap.today).toBeCloseTo(500, 2);
     expect(results.shortfalls).toHaveLength(1);
     expect(results.shortfalls[0]).toMatchObject({ startAgeMonths: 87 * 12, lasting: true });
+  });
+});
+
+describe("amounts at today's prices and with inflation", () => {
+  it('R9: 24 months short of €1,000 add up to €24,000 today, × 1.02² with inflation', () => {
+    const birthDate = '1933-01-15'; // 93, so exactly 24 months until 95
+    const { results } = run(plan({ birthDate, inflation: 0.02, expenses: [expense(1000)] }));
+    expect(results.shortfalls[0]!.depth.today).toBeCloseTo(24_000, 2);
+    expect(results.shortfalls[0]!.depth.future).toBeCloseTo(24_969.6, 2);
+  });
+
+  it('the retirement gap in future euros is the same gap at later prices', () => {
+    const { results } = run(
+      plan({
+        birthDate: '1960-01-15', // 66, retires in a year
+        inflation: 0.02,
+        incomes: [income(1400, { kind: 'pension', fromAge: 67 })],
+        expenses: [expense(1900)],
+      }),
+    );
+    const { today, future } = results.retirement!.gap;
+    expect(today).toBeCloseTo(500, 6);
+    // Months 13 to 24 after today: 500 × the average of 1.02^(13/12) … 1.02^(24/12).
+    expect(future).toBeCloseTo(515.52, 1);
+  });
+
+  it('the cautious case never looks better when nothing is fixed in euros', () => {
+    for (const example of EXAMPLES) {
+      const p = example.build('2026-01');
+      const fixed = p.debts.length > 0 || p.incomes.some((i) => i.fixed);
+      if (fixed) continue;
+      const { expected, cautious } = evaluate({ ...p, incomes: p.incomes.slice(0, 1) });
+      expected.points.forEach((e, i) => {
+        const c = cautious.points[i]!;
+        expect(c.spendable / c.index).toBeLessThanOrEqual(e.spendable / e.index + 0.01);
+      });
+    }
   });
 });
 
@@ -112,7 +150,7 @@ describe('rules beyond the reference examples', () => {
       }),
     );
     expect(points[(64 - 40) * 12]!.income).toBe(0);
-    expect(results.retirement).toMatchObject({ startAgeMonths: 67 * 12, gap: 300 });
+    expect(results.retirement).toMatchObject({ startAgeMonths: 67 * 12, gap: { today: 300 } });
   });
 
   it('a yearly amount is paid exactly once per year it runs', () => {
@@ -165,7 +203,7 @@ describe('rules beyond the reference examples', () => {
     );
     // 500 + 1500 − 1000 − 2000 = −1000, then −500, then 0.
     expect(results.shortfalls).toEqual([
-      { startAgeMonths: 480, months: 2, depth: 1000, lasting: false },
+      { startAgeMonths: 480, months: 2, depth: { today: 1000, future: 1000 }, lasting: false },
     ]);
   });
 

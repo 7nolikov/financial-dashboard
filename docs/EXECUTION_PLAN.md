@@ -18,7 +18,5 @@ Version 2.0.0 implements ADR-0001 to ADR-0004. Requirement status is kept in ADR
 
 ## Later
 
-- Shortfalls lose value with inflation because no interest is added (ADR-0003, step 7). The total is
-  therefore understated in today's euros, and the cautious line can end above the expected one
 - Plans for two people. This changes the stored format and needs a new ADR
 - React 19, Tailwind 4 and Zustand 5, each as a separate change

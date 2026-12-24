@@ -42,6 +42,7 @@ export function projectPlan(plan: Plan): MonthPoint[] {
   const home = plan.home;
   const homeGrowth = monthlyGrowth(home?.growth ?? plan.inflation);
   const cashGrowth = monthlyGrowth(plan.cashRate);
+  const priceGrowth = monthlyGrowth(plan.inflation);
   const soldBefore = home?.sellAge !== undefined && home.sellAge * 12 < firstAge;
   let homeValue = home && !soldBefore ? home.value : 0;
   let homeOwned = homeValue > 0 && (home?.buyAge === undefined || home.buyAge * 12 < firstAge);
@@ -80,6 +81,8 @@ export function projectPlan(plan: Plan): MonthPoint[] {
     // 1. Growth on opening balances.
     for (const i of investments) i.value *= 1 + i.growth;
     if (cash > 0) flows.interest = cash * cashGrowth;
+    // What is missing keeps its value: otherwise inflation would shrink the gap.
+    else flows.shortfallGrowth = -cash * priceGrowth;
     homeValue *= 1 + homeGrowth;
 
     // 2. Income.
@@ -103,7 +106,8 @@ export function projectPlan(plan: Plan): MonthPoint[] {
       d.owed = withInterest - paid;
       flows.debtPayments += paid;
     }
-    cash += flows.interest + flows.income - flows.expenses - flows.debtPayments;
+    cash +=
+      flows.interest + flows.income - flows.shortfallGrowth - flows.expenses - flows.debtPayments;
 
     // 4. One-off events: loan, purchase, sale.
     for (const d of debts) {
@@ -169,6 +173,7 @@ const isAccessible = (fromAge: number | undefined, ageMonths: number) =>
 
 const NO_FLOWS = {
   interest: 0,
+  shortfallGrowth: 0,
   income: 0,
   expenses: 0,
   oneOffIncome: 0,

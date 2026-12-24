@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import type { Plan } from '../engine';
 import { ENTITY, describe } from '../components/entities';
 import { withUndo } from '../components/actions';
+import { useShown } from '../state/shown';
 import { useStore, type ListName } from '../state/store';
 import { money, monthName, percent } from '../ui/format';
 import { Button, Card, Notice, RowLink } from '../ui/kit';
@@ -11,17 +12,20 @@ import { navigate } from '../ui/route';
 const LISTS: ListName[] = ['incomes', 'expenses', 'investments', 'debts'];
 
 export function PlanScreen() {
-  const plan = useStore((s) => s.plan);
-  const preview = useStore((s) => s.preview);
+  const { preview, active, hasPlan } = useShown();
   const setPlan = useStore((s) => s.setPlan);
 
-  if (preview) {
-    return (
+  if (!active) return null;
+  if (!preview) return <PlanSections plan={active} />;
+  return (
+    <>
       <Notice>
         <p>
-          You are looking at “{preview.title}”. {plan ? 'Your own plan is safe and unchanged.' : ''}
+          You are looking at “{preview.title}”.{' '}
+          {hasPlan ? 'Your own plan is safe and unchanged.' : ''}
         </p>
         <Button
+          variant="secondary"
           onClick={() => {
             withUndo('This is now your plan. Change any number you like.', () =>
               setPlan(preview.plan),
@@ -32,10 +36,9 @@ export function PlanScreen() {
           Use it as my plan and edit
         </Button>
       </Notice>
-    );
-  }
-  if (!plan) return null;
-  return <PlanSections plan={plan} />;
+      <PlanSections plan={active} readOnly />
+    </>
+  );
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
@@ -47,23 +50,30 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function PlanSections({ plan }: { plan: Plan }) {
+function PlanSections({ plan, readOnly = false }: { plan: Plan; readOnly?: boolean }) {
+  const link = (to: string) => (readOnly ? undefined : to);
   return (
     <div className="space-y-5">
       <Section title="You">
         <RowLink
-          to="/plan/basics"
+          to={link('/plan/basics')}
           title="Age and retirement"
           detail={`Stop working at ${plan.retirementAge}, plan until ${plan.planningAge}`}
         />
       </Section>
       <Section title="Cash">
-        <RowLink to="/plan/cash" title={money(plan.cash)} detail="Cash and current accounts" />
         <RowLink
-          to="/plan/balances"
-          title="Update all balances"
-          detail={`Last updated ${monthName(plan.asOf)}`}
+          to={link('/plan/cash')}
+          title={money(plan.cash)}
+          detail="Cash and current accounts"
         />
+        {!readOnly && (
+          <RowLink
+            to="/plan/balances"
+            title="Update all balances"
+            detail={`Last updated ${monthName(plan.asOf)}`}
+          />
+        )}
       </Section>
       {LISTS.map((list) => (
         <Section key={list} title={ENTITY[list].title}>
@@ -73,37 +83,41 @@ function PlanSections({ plan }: { plan: Plan }) {
           {plan[list].map((item) => (
             <RowLink
               key={item.id}
-              to={`/plan/${list}/${encodeURIComponent(item.id)}`}
+              to={link(`/plan/${list}/${encodeURIComponent(item.id)}`)}
               title={item.label}
               detail={describe(list, item)}
             />
           ))}
-          <button
-            type="button"
-            onClick={() => navigate(`/plan/${list}/new`)}
-            className="flex min-h-[48px] w-full items-center gap-2 px-4 font-semibold text-indigo-700 hover:bg-muted"
-          >
-            <Plus aria-hidden className="h-5 w-5" />
-            {ENTITY[list].add}
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={() => navigate(`/plan/${list}/new`)}
+              className="flex min-h-[48px] w-full items-center gap-2 px-4 font-semibold text-indigo-700 hover:bg-muted"
+            >
+              <Plus aria-hidden className="h-5 w-5" />
+              {ENTITY[list].add}
+            </button>
+          )}
         </Section>
       ))}
       <Section title="Home">
         <RowLink
-          to="/plan/home"
-          title={plan.home ? money(plan.home.value) : 'Add a home'}
+          to={link('/plan/home')}
+          title={plan.home ? money(plan.home.value) : readOnly ? 'No home' : 'Add a home'}
           detail={
             plan.home
               ? plan.home.buyAge === undefined
                 ? 'Home you own'
                 : `Buy at ${plan.home.buyAge}`
-              : 'One you own or plan to buy'
+              : readOnly
+                ? undefined
+                : 'One you own or plan to buy'
           }
         />
       </Section>
       <Section title="Assumptions">
         <RowLink
-          to="/plan/assumptions"
+          to={link('/plan/assumptions')}
           title={`Prices rise ${percent(plan.inflation)} a year`}
           detail={`Cash earns ${percent(plan.cashRate)} a year`}
         />

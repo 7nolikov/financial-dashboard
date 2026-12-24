@@ -98,6 +98,8 @@ export type MonthPoint = {
   netWorth: number;
 
   interest: number;
+  /** How much an earlier shortfall grew with prices this month. */
+  shortfallGrowth: number;
   income: number;
   expenses: number;
   /** One-off parts of `income` and `expenses`. */

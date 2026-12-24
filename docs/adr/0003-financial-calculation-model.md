@@ -29,13 +29,13 @@ No replacement score is added. A person gets answers, not a mark.
 
 These are the only headline results. Each has one implementation in `src/engine/`.
 
-| Result                    | Definition                                                                                                                                                           |
-| ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Monthly margin**        | Average over the next 12 months of income − expenses − debt payments, before saving. Averaging stops a yearly bonus from looking like monthly pay.                   |
-| **Safety buffer**         | Cash today ÷ average monthly expenses and debt payments over the next 12 months, shown in months. The default target is 3 months and can be changed.                 |
-| **Debt-free age**         | Age in the month the last debt reaches zero.                                                                                                                         |
-| **Retirement income gap** | Average over the first 12 months in which both retirement and the state pension have started: expenses + debt payments − income. Zero if negative. In today's euros. |
-| **Money lasts until**     | Age in the first month with a shortfall, or "past your planning age" if there is none.                                                                               |
+| Result                    | Definition                                                                                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Monthly margin**        | Average over the next 12 months of income − expenses − debt payments, before saving. Averaging stops a yearly bonus from looking like monthly pay.   |
+| **Safety buffer**         | Cash today ÷ average monthly expenses and debt payments over the next 12 months, shown in months. The default target is 3 months and can be changed. |
+| **Debt-free age**         | Age in the month the last debt reaches zero.                                                                                                         |
+| **Retirement income gap** | Average over the first 12 months in which both retirement and the state pension have started: expenses + debt payments − income. Zero if negative.   |
+| **Money lasts until**     | Age in the first month with a shortfall, or "past your planning age" if there is none.                                                               |
 
 A **shortfall** is a month that ends with cash below zero after all accessible investments are sold. The app
 shows the first one, its largest depth and how many months it lasts, because a brief gap at 35 and running
@@ -64,8 +64,9 @@ Every month runs in this exact order. Month 1 is the first month after the openi
    the contribution is reduced and the app says so.
 6. **Cover a deficit.** If cash is below zero, accessible investments are sold, in proportion to their
    balances, to bring it to zero and no further.
-7. **Shortfall.** Any deficit left stays as negative cash and is reported. Later surpluses repay it. No
-   interest is added, so the real cost would be higher, and the app says so.
+7. **Shortfall.** Any deficit left stays as negative cash and is reported. Later surpluses repay it. It
+   rises with prices, so that inflation does not shrink what is missing. Loan interest is not added, so
+   borrowing would cost more, and the app says so. _(Changed 2026-12-24; before, it did not rise.)_
 
 Investments are never sold merely because someone has retired.
 
@@ -97,6 +98,16 @@ Investments are never sold merely because someone has retired.
 - A home counts towards net worth but **never** as money available to spend. "€300K net worth" must not hide
   an empty account.
 - It is sold only if the user plans a sale. The proceeds first repay the loan linked to it.
+
+### Two ways to show amounts
+
+One switch changes every amount in the result, the chart and the table together:
+
+- **Today's prices** (default): the amount divided by the price level of its month.
+- **With inflation**: the euros of the month itself.
+
+The calculation is the same, so ages and conclusions never change. The monthly margin covers only the next
+12 months and is shown at today's prices in both. _(Added 2026-12-24.)_
 
 ### Locked pensions
 
@@ -152,6 +163,7 @@ Calculated independently of the engine. Each becomes a test. Inflation and growt
 | R6  | Cash €60,000, loan €200,000, home bought for €240,000                               | Cash €20,000; net worth €60,000 before and after                                         |
 | R7  | Cash €0, margin €100, planned contribution €200                                     | €100 contributed; cash €0                                                                |
 | R8  | Retiring at 67 with €120,000 cash, spending €1,900, state pension €1,400            | Gap €500; 120,000 ÷ 500 = 240 months; first shortfall at age 87                          |
+| R9  | No income, spending €1,000, inflation 2%, 24 months                                 | Short of €24,000 at today's prices, €24,000 × 1.02² = €24,969.60 with inflation          |
 
 ### Limits shown to the user
 
@@ -190,7 +202,7 @@ and debts, keeps a copy of the original, and asks for today's balances before sh
 
 ## Implementation order
 
-1. Engine in `src/engine/` with tests R1–R8, plus the C1–C8 checks.
+1. Engine in `src/engine/` with tests R1–R9, plus the C1–C8 checks.
 2. Version 2 format and migration.
 3. Data-entry form.
 4. Headline results and chart.

@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react';
 import { monthsBetween, type Evaluation, type Plan, type Results } from '../engine';
 import { currentMonth } from '../state/clock';
+import { useShown } from '../state/shown';
 import { useStore } from '../state/store';
 import { Chart } from '../components/Chart';
 import { duration, money, monthName, percent, years } from '../ui/format';
-import { Button, Card, Notice, RowLink } from '../ui/kit';
+import { Button, Card, EuroChoice, Notice, RowLink, TextLink } from '../ui/kit';
 import { navigate } from '../ui/route';
 import { exportPlan } from '../components/actions';
 
 export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
-  const preview = useStore((s) => s.preview);
+  const { preview, hasPlan } = useShown();
   const { results } = evaluation.expected;
   return (
     <div className="mx-auto max-w-2xl space-y-4 p-4 lg:grid lg:h-full lg:max-w-none lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-4 lg:space-y-0">
       <div className="space-y-4 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
+        {!hasPlan && preview?.summary && <Intro title={preview.title} summary={preview.summary} />}
+        <Prices />
         <Headline plan={plan} evaluation={evaluation} />
         <Answers plan={plan} results={results} />
         {!preview && <Advice plan={plan} />}
@@ -24,7 +27,41 @@ export function Result({ plan, evaluation }: { plan: Plan; evaluation: Evaluatio
   );
 }
 
+/** First visit: say what the app does, and that these numbers are not theirs. */
+function Intro({ title, summary }: { title: string; summary: string }) {
+  return (
+    <div className="px-1">
+      <p className="text-2xl font-bold leading-tight">Will your money cover your life?</p>
+      <p className="mt-1">
+        <strong>This is an example.</strong> {title}: {lowerFirst(summary)}.
+      </p>
+      <div className="flex flex-wrap gap-x-5">
+        <TextLink to="/plan">See the numbers</TextLink>
+        <TextLink to="/scenarios">Other examples</TextLink>
+      </div>
+    </div>
+  );
+}
+
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
+/** The two ways to read every amount on this screen. */
+function Prices() {
+  const euros = useStore((s) => s.euros);
+  return (
+    <div className="px-1">
+      <EuroChoice />
+      <p className="mt-1 text-sm text-muted-foreground">
+        {euros === 'today'
+          ? 'Amounts show what the money is worth today.'
+          : 'Amounts are the euros of those future years.'}
+      </p>
+    </div>
+  );
+}
+
 function Headline({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
+  const euros = useStore((s) => s.euros);
   const { expected, cautious, verdict } = evaluation;
   const [gap, next] = expected.results.shortfalls;
   const cautiousGap = cautious.results.shortfalls[0];
@@ -44,17 +81,17 @@ function Headline({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) 
         {short && gap.lasting && (
           <p>
             From then on your income does not cover your spending, and your savings are used up. By
-            age {plan.planningAge} you would be short of {money(gap.depth)} in total.
+            age {plan.planningAge} you would be short of {money(gap.depth[euros])} in total.
           </p>
         )}
         {short && !gap.lasting && (
           <p>
-            Then you are short for {duration(gap.months)}, by up to {money(gap.depth)}. After that
-            it recovers
+            Then you are short for {duration(gap.months)}, by up to {money(gap.depth[euros])}. After
+            that it recovers
             {next ? `, until money falls short again at ${years(next.startAgeMonths)}` : ''}.
           </p>
         )}
-        {short && <p>Borrowing to fill the gap would cost more, because we add no interest.</p>}
+        {short && <p>Borrowing to fill the gap would cost more: loan interest is not included.</p>}
         {verdict === 'holds' && (
           <p>It also holds if investments earn 2 points less and prices rise 1 point faster.</p>
         )}
@@ -85,6 +122,7 @@ function Answer({ title, value, children }: { title: string; value: string; chil
 }
 
 function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
+  const euros = useStore((s) => s.euros);
   const { monthlyMargin: margin, bufferMonths: buffer, debtFree, retirement } = r;
   return (
     <Card>
@@ -127,13 +165,13 @@ function Answers({ plan, results: r }: { plan: Plan; results: Results }) {
         </Answer>
         <Answer
           title="Missing in retirement"
-          value={retirement === null ? '–' : `${money(retirement.gap)} a month`}
+          value={retirement === null ? '–' : `${money(retirement.gap[euros])} a month`}
         >
           {retirement === null
             ? 'Retirement starts after the age you plan to.'
-            : retirement.gap < 0.5
+            : retirement.gap.today < 0.5
               ? `Your income covers your spending from ${years(retirement.startAgeMonths)}.`
-              : `From ${years(retirement.startAgeMonths)}, savings must cover this. In today's euros.`}
+              : `From ${years(retirement.startAgeMonths)}, savings must cover this.`}
           {retirement &&
             !retirement.hasPension &&
             ' No state pension is entered, so it counts as 0.'}
@@ -205,7 +243,7 @@ function Basis({ plan, results }: { plan: Plan; results: Results }) {
     <div className="space-y-2 px-1 text-sm text-muted-foreground">
       <p>
         Balances from {monthName(plan.asOf)}. Prices rise {percent(plan.inflation)} a year. Amounts
-        are after tax, in today&apos;s euros. This is not financial advice.
+        are after tax. This is not financial advice.
       </p>
       {results.reducedSavingMonths > 0 && (
         <p>
@@ -213,16 +251,7 @@ function Basis({ plan, results }: { plan: Plan; results: Results }) {
           as much as you entered, so less is saved.
         </p>
       )}
-      <a
-        href="#/help"
-        onClick={(e) => {
-          e.preventDefault();
-          navigate('/help');
-        }}
-        className="inline-flex min-h-[44px] items-center font-semibold text-indigo-700 underline"
-      >
-        How this is worked out
-      </a>
+      <TextLink to="/help">How this is worked out</TextLink>
     </div>
   );
 }

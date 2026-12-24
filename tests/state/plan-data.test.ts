@@ -17,7 +17,8 @@ describe('example plans', () => {
     for (let t = 1; t < points.length; t++) {
       const p = points[t]!;
       const change =
-        p.interest +
+        p.interest -
+        p.shortfallGrowth +
         p.income -
         p.expenses -
         p.debtPayments -

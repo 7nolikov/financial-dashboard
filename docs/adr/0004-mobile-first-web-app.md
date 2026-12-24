@@ -39,8 +39,10 @@ work on a phone; desktop may show more at once, but not do more.
 
 ### First use
 
-1. A new visitor sees one sentence about the purpose and two choices: "Start my plan" or "See an example".
-   No example is loaded as if it were their own data.
+1. A new visitor first sees the full result of an example person, with nothing to fill in. It is labelled as
+   an example, its entries can be read but not edited, and it is never saved as their plan. "Start my plan"
+   stays at the bottom of the screen, and questions come only after it is pressed. _(Changed 2026-12-24;
+   before, a page with two choices came first.)_
 2. The first result needs only five answers: date of birth, monthly take-home income, monthly expenses,
    savings, and expected state pension. Retirement and pension age are prefilled and shown.
 3. The result is marked "rough estimate" and offers the next most useful detail, such as debts or a home.

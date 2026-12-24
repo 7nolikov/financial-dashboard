@@ -1,6 +1,7 @@
 import * as Dialog from '@radix-ui/react-dialog';
 import { ChevronRight, X } from 'lucide-react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useStore } from '../state/store';
 import { navigate } from './route';
 
 const VARIANTS = {
@@ -50,7 +51,15 @@ export function Notice({
   );
 }
 
-export function RowLink({ to, title, detail }: { to: string; title: string; detail?: string }) {
+/** Without `to` the row only shows its content. */
+export function RowLink({ to, title, detail }: { to?: string; title: string; detail?: string }) {
+  const text = (
+    <span className="min-w-0 flex-1">
+      <span className="block hyphens-auto break-words font-medium">{title}</span>
+      {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
+    </span>
+  );
+  if (!to) return <div className="flex min-h-[52px] items-center px-4 py-2">{text}</div>;
   return (
     <a
       href={`#${to}`}
@@ -61,11 +70,24 @@ export function RowLink({ to, title, detail }: { to: string; title: string; deta
       }}
       className="flex min-h-[52px] items-center gap-3 px-4 py-2 hover:bg-muted"
     >
-      <span className="min-w-0 flex-1">
-        <span className="block hyphens-auto break-words font-medium">{title}</span>
-        {detail && <span className="block text-sm text-muted-foreground">{detail}</span>}
-      </span>
+      {text}
       <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />
+    </a>
+  );
+}
+
+export function TextLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <a
+      href={`#${to}`}
+      onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+        e.preventDefault();
+        navigate(to);
+      }}
+      className="inline-flex min-h-[44px] items-center font-semibold text-indigo-700 underline"
+    >
+      {children}
     </a>
   );
 }
@@ -112,5 +134,54 @@ export function Sheet({
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+export function Choice<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: [T, string][];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="flex w-fit max-w-full flex-wrap rounded-lg border border-border"
+    >
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={v === value}
+          onClick={() => onChange(v)}
+          className={`min-h-[44px] rounded-lg px-3 text-sm font-medium ${v === value ? 'bg-accent text-accent-foreground' : 'text-muted-foreground'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Switches every amount in the result, the chart and the table at once. */
+export function EuroChoice() {
+  const euros = useStore((s) => s.euros);
+  const setEuros = useStore((s) => s.setEuros);
+  return (
+    <Choice
+      label="Show amounts"
+      value={euros}
+      onChange={setEuros}
+      options={[
+        ['today', "Today's prices"],
+        ['future', 'With inflation'],
+      ]}
+    />
   );
 }

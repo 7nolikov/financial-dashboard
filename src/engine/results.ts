@@ -4,12 +4,15 @@ import type { MonthPoint, Plan } from './types';
 /** Half a cent: anything smaller is floating-point noise. */
 const EPSILON = 0.005;
 
+/** One amount at today's prices, and in the euros of the years it falls in. */
+export type Money = { today: number; future: number };
+
 export type Shortfall = {
   /** Age in months at the start of the first month without enough money. */
   startAgeMonths: number;
   months: number;
-  /** Deepest uncovered amount, in as-of-month euros. */
-  depth: number;
+  /** Deepest uncovered amount. */
+  depth: Money;
   /** True when money is still short at the planning age. */
   lasting: boolean;
 };
@@ -17,7 +20,7 @@ export type Shortfall = {
 export type DebtFree =
   { status: 'none' } | { status: 'age'; ageMonths: number } | { status: 'never' };
 
-/** Every euro figure is in as-of-month euros, whatever the chart displays. */
+/** Plain numbers are in as-of-month euros. Ages never depend on the display mode. */
 export type Results = {
   ageMonths: number;
   monthlyMargin: number;
@@ -25,7 +28,7 @@ export type Results = {
   bufferMonths: number | null;
   debtFree: DebtFree;
   /** Null when retirement or the pension starts after the planning age. */
-  retirement: { gap: number; startAgeMonths: number; hasPension: boolean } | null;
+  retirement: { gap: Money; startAgeMonths: number; hasPension: boolean } | null;
   shortfalls: Shortfall[];
   /** Months in which planned saving had to be cut. */
   reducedSavingMonths: number;
@@ -50,7 +53,12 @@ export function summarize(plan: Plan, points: MonthPoint[]): Results {
     monthlyMargin: mean(nextYear.map(regularIncome)) - monthlySpending,
     bufferMonths: monthlySpending > EPSILON ? Math.max(0, plan.cash) / monthlySpending : null,
     debtFree: debtFree(plan, points),
-    retirement: retirementGap(plan, opening.ageMonths, months, outgoings, regularIncome),
+    retirement: retirementGap(
+      plan,
+      opening.ageMonths,
+      months,
+      (p) => outgoings(p) - regularIncome(p),
+    ),
     shortfalls: findShortfalls(months),
     reducedSavingMonths: months.filter((p) => p.plannedContributions - p.contributions > EPSILON)
       .length,
@@ -68,8 +76,7 @@ function retirementGap(
   plan: Plan,
   firstAge: number,
   months: MonthPoint[],
-  outgoings: (p: MonthPoint) => number,
-  income: (p: MonthPoint) => number,
+  missing: (p: MonthPoint) => number,
 ): Results['retirement'] {
   const pensions = plan.incomes.filter((i) => i.kind === 'pension' && i.amount > 0);
   const pensionStart = pensions.length
@@ -79,7 +86,10 @@ function retirementGap(
   const year = months.slice(startAgeMonths - firstAge, startAgeMonths - firstAge + 12);
   if (year.length === 0) return null;
   return {
-    gap: Math.max(0, mean(year.map(outgoings)) - mean(year.map(income))),
+    gap: {
+      today: Math.max(0, mean(year.map(missing))),
+      future: Math.max(0, mean(year.map((p) => missing(p) * p.index))),
+    },
     startAgeMonths,
     hasPension: pensions.length > 0,
   };
@@ -90,10 +100,18 @@ function findShortfalls(months: MonthPoint[]): Shortfall[] {
   let current: Shortfall | null = null;
   for (const p of months) {
     if (p.cash < -EPSILON) {
-      current ??= { startAgeMonths: p.ageMonths - 1, months: 0, depth: 0, lasting: false };
+      current ??= {
+        startAgeMonths: p.ageMonths - 1,
+        months: 0,
+        depth: { today: 0, future: 0 },
+        lasting: false,
+      };
       if (current.months === 0) found.push(current);
       current.months += 1;
-      current.depth = Math.max(current.depth, -p.cash / p.index);
+      current.depth = {
+        today: Math.max(current.depth.today, -p.cash / p.index),
+        future: Math.max(current.depth.future, -p.cash),
+      };
     } else {
       current = null;
     }

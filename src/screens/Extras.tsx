@@ -183,7 +183,24 @@ export function Help() {
             Loan payments stay the same. Other amounts rise with prices unless marked as fixed.
           </li>
           <li>A future home or loan is entered at today&apos;s prices and rises until then.</li>
+          <li>
+            If money falls short, the missing amount rises with prices. Loan interest is not added.
+          </li>
           <li>One-time amounts are left out of the monthly figures but not out of the plan.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Two ways to show amounts</h2>
+        <ul>
+          <li>
+            <strong>Today&apos;s prices:</strong> what the money is worth today. Best for judging
+            whether it is enough.
+          </li>
+          <li>
+            <strong>With inflation:</strong> the euros you would see on your account in those years.
+            The numbers are larger, but buy the same.
+          </li>
+          <li>Ages and conclusions are the same in both.</li>
         </ul>
       </section>
       <section>

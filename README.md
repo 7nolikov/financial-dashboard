@@ -14,6 +14,7 @@ Not a finished product. A working, deployed sandbox.
 
 ## What it does
 
+- An example to look around in first, before any questions
 - A first result from five answers, with more detail when you want it
 - Money left each month, safety buffer, debt-free age, retirement gap, and how long the money lasts
 - Every plan calculated twice: as expected, and with weaker returns and faster price rises
