@@ -12,7 +12,8 @@ const seed = (page: Page, content: string) =>
 const allScreens = [
   '',
   '#/plan',
-  '#/scenarios',
+  '#/what-if',
+  '#/examples',
   '#/menu',
   '#/share',
   '#/help',
@@ -34,12 +35,14 @@ test('a new visitor explores an example before any question', async ({ page }) =
   await openTab(page, 'My plan');
   await expect(page.getByText('Groceries')).toBeVisible();
   await expect(page.getByRole('link', { name: /Groceries/ })).toHaveCount(0);
-  await page.goto('./#/scenarios');
-  await page.getByRole('button', { name: /Homeowner with a mortgage/ }).click();
-  await expect(page.getByText('Homeowner with a mortgage:')).toBeVisible();
+  await page.goto('./');
+  const before = await page.getByTestId('money-lasts').innerText();
+  await page.getByRole('button', { name: 'Self-employed' }).click();
+  await expect(page.getByText(/one good season a year/)).toBeVisible();
+  await expect(page.getByTestId('money-lasts')).not.toHaveText(before);
   expect((await savedPlan(page)) ?? null).toBeNull();
 
-  for (const screen of ['', '#/plan', '#/scenarios']) {
+  for (const screen of ['', '#/plan', '#/what-if', '#/examples']) {
     await page.goto(`./${screen}`);
     await expectNoSidewaysScroll(page);
     const { violations } = await new AxeBuilder({ page })
@@ -85,7 +88,8 @@ test('hand-checked result: €120,000 covers a €500 gap for 20 years (R8)', as
   await page.getByRole('button', { name: 'Save' }).click();
   await page.goto('./#/');
   await expect(page.getByTestId('money-lasts')).toHaveText('age 87');
-  await expect(page.getByText('€500 a month')).toBeVisible();
+  await expect(page.getByText('From savings each month')).toBeVisible();
+  await expect(page.getByText('€500', { exact: true })).toBeVisible();
 });
 
 test('answers survive leaving in the middle', async ({ page }) => {
@@ -113,6 +117,76 @@ test('entries can be added, edited in place, deleted and restored (U2, U4)', asy
   await expect.poll(async () => (await savedPlan(page)).investments).toHaveLength(0);
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect.poll(async () => (await savedPlan(page)).investments).toHaveLength(1);
+});
+
+test('a what-if shows its effect, changes nothing, and can be kept or undone', async ({ page }) => {
+  await startPlan(page, { pension: '1100' });
+  const before = await savedPlan(page);
+  await expect(page.getByTestId('money-lasts')).toHaveText('age 78');
+  await openTab(page, 'What if');
+  await expect(page.getByTestId('what-if-lasts')).toHaveText('age 78');
+  await page.getByRole('slider', { name: 'Everyday spending' }).fill('-100');
+  await expect(page.getByTestId('what-if-lasts')).toHaveText('age 82');
+  await expect(page.getByTestId('what-if-lasts')).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole('button', { name: /A little of each/ }).click();
+  await expect(page.getByTestId('what-if-lasts')).toHaveText('past 95');
+  await page.getByRole('switch', { name: 'Have a child' }).click();
+  await expect(page.getByTestId('what-if-lasts')).not.toHaveText('past 95');
+  expect(await savedPlan(page)).toEqual(before);
+
+  await page.getByRole('switch', { name: 'Have a child' }).click();
+  await page.getByRole('button', { name: 'Put them in my plan' }).click();
+  await expect(page.getByTestId('money-lasts')).toHaveText('past age 95');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByTestId('money-lasts')).toHaveText('age 78');
+  expect(await savedPlan(page)).toEqual(before);
+});
+
+test('the next step leads to a change that works', async ({ page }) => {
+  await startPlan(page, { pension: '1100', savings: '9000' });
+  await expect(page.getByTestId('next-step')).toContainText('Close the gap');
+  await page.getByRole('button', { name: 'Try this' }).click();
+  await expect(page.getByTestId('what-if-lasts')).toHaveText('past 95');
+});
+
+test('an empty plan is not called covered', async ({ page }) => {
+  await startPlan(page, { pay: '0', spending: '0', savings: '0' }, false);
+  await expect(page.getByText('Not enough to tell')).toBeVisible();
+  await openTab(page, 'What if');
+  await expect(page.getByTestId('what-if-lasts')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add spending' }).click();
+  await expect(page.getByRole('dialog', { name: 'Add spending' })).toBeVisible();
+});
+
+test('a debt whose payment was already in spending is not counted twice', async ({ page }) => {
+  await startPlan(page);
+  await page.goto('./#/plan/debts/new');
+  await expect(page.getByLabel('This payment is already in my spending')).toBeChecked();
+  await page.getByLabel('Name').fill('Car loan');
+  await page.getByLabel('Amount still owed').fill('5000');
+  await page.getByLabel('Yearly interest rate').fill('6');
+  await page.getByLabel('Monthly payment').fill('200');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(async () => (await savedPlan(page)).debts).toHaveLength(1);
+  expect((await savedPlan(page)).expenses).toMatchObject([{ amount: 1700 }]);
+});
+
+test('a check-in a year later reviews every amount and shows progress', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-10-10T12:00:00'));
+  await startPlan(page, { pension: '1100' });
+  await page.clock.setFixedTime(new Date('2027-10-10T12:00:00'));
+  await page.reload();
+  await page.getByRole('button', { name: 'Check in' }).click();
+  await expect(page.getByText('Was €2,400 in October 2026.')).toBeVisible();
+  await page.getByLabel('Cash and current accounts').fill('14000');
+  await page.getByLabel('Pay, a month').fill('2600');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.goto('./#/');
+  await expect(page.getByTestId('progress')).toContainText('Since October 2026');
+  await expect(page.getByTestId('progress')).toContainText('longer');
+  await expect(page.getByTestId('progress')).toContainText('up €9,000');
+  expect((await savedPlan(page)).incomes[0].amount).toBe(2600);
 });
 
 test('two open tabs never overwrite each other', async ({ page, context }) => {
@@ -197,7 +271,7 @@ test('Back closes the editor and keeps what was typed (M8)', async ({ page }) =>
 test('looking at an example never changes your plan (U4)', async ({ page }) => {
   await startPlan(page);
   const before = await savedPlan(page);
-  await openTab(page, 'Scenarios');
+  await page.goto('./#/examples');
   await page.getByRole('button', { name: /Homeowner with a mortgage/ }).click();
   await expect(page.getByText('Viewing:')).toBeVisible();
   expect(await savedPlan(page)).toEqual(before);
@@ -382,7 +456,7 @@ test('chart: buttons, slider and series', async ({ page }) => {
 
 test('both price modes give the same ages; only amounts differ (C1)', async ({ page }) => {
   await startPlan(page, { pension: '1000' });
-  const mode = (name: string) => page.getByRole('button', { name }).first();
+  const mode = (name: string) => page.getByRole('button', { name });
   const gap = page.getByText(/^€[\d,]+ a month$/);
   await expect(page.getByTestId('money-lasts')).toHaveText(/^age \d+$/);
   const age = await page.getByTestId('money-lasts').innerText();

@@ -49,7 +49,17 @@ export function Notice({
 }
 
 /** Without `to` the row only shows its content. */
-export function RowLink({ to, title, detail }: { to?: string; title: string; detail?: string }) {
+export function RowLink({
+  to,
+  title,
+  detail,
+  icon,
+}: {
+  to?: string;
+  title: string;
+  detail?: string;
+  icon?: LucideIcon;
+}) {
   const text = (
     <span className="min-w-0 flex-1">
       <span className="block hyphens-auto break-words font-medium">{title}</span>
@@ -67,6 +77,7 @@ export function RowLink({ to, title, detail }: { to?: string; title: string; det
       }}
       className="flex min-h-[52px] items-center gap-3 px-4 py-2 hover:bg-muted"
     >
+      {icon && <IconBadge icon={icon} />}
       {text}
       <ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-muted-foreground" />
     </a>
@@ -125,7 +136,7 @@ export function Sheet({
               <X aria-hidden className="h-5 w-5" />
             </Dialog.Close>
           </header>
-          <div className="safe-bottom flex-1 overflow-y-auto overscroll-contain">
+          <div className="safe-bottom flex-1 scroll-pb-24 overflow-y-auto overscroll-contain">
             <div className="space-y-4 p-4">{children}</div>
           </div>
         </Dialog.Content>

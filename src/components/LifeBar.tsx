@@ -5,7 +5,16 @@ import { years } from '../ui/format';
  * The plan as one line from today to the planning age: working, retired, and the
  * stretches where money is short. The text beside it says the same in words.
  */
-export function LifeBar({ plan, results }: { plan: Plan; results: Case['results'] }) {
+export function LifeBar({
+  plan,
+  results,
+  compact = false,
+}: {
+  plan: Plan;
+  results: Case['results'];
+  /** Without the legend, where space is short. */
+  compact?: boolean;
+}) {
   const from = results.ageMonths;
   const to = Math.max(from + 1, plan.planningAge * 12);
   const at = (month: number) => Math.min(100, Math.max(0, ((month - from) / (to - from)) * 100));
@@ -16,7 +25,7 @@ export function LifeBar({ plan, results }: { plan: Plan; results: Case['results'
   const fits = (p: number, others: number[]) => others.every((o) => Math.abs(p - o) >= 14);
 
   return (
-    <div aria-hidden className="mt-4">
+    <div aria-hidden className={compact ? 'mt-2' : 'mt-4'}>
       <div className="relative h-3 overflow-hidden rounded-full bg-primary/35">
         <div className="absolute inset-y-0 left-0 bg-primary" style={{ width: `${retire}%` }} />
         {results.shortfalls.map((s) => (
@@ -47,11 +56,13 @@ export function LifeBar({ plan, results }: { plan: Plan; results: Case['results'
         )}
         <span className="absolute right-0">{plan.planningAge}</span>
       </div>
-      <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
-        {retire > 0 && <Key className="bg-primary">Working</Key>}
-        <Key className="bg-primary/35">Not working</Key>
-        {gap && <Key className="bg-short">Money short</Key>}
-      </div>
+      {!compact && (
+        <div className="mt-1 flex flex-wrap gap-x-4 text-sm text-muted-foreground">
+          {retire > 0 && <Key className="bg-primary">Working</Key>}
+          <Key className="bg-primary/35">Not working</Key>
+          {gap && <Key className="bg-short">Money short</Key>}
+        </div>
+      )}
     </div>
   );
 }

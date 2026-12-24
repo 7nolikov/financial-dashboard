@@ -10,6 +10,8 @@ export type Field = {
   label: string;
   type: 'text' | 'money' | 'percent' | 'age' | 'number' | 'date' | 'select' | 'check';
   hint?: string;
+  /** Starts a new group of fields. */
+  heading?: string;
   optional?: boolean;
   min?: number;
   max?: number;

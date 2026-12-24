@@ -10,7 +10,7 @@ export function exportPlan(plan: Plan) {
 
 /** Runs a change to the user's own plan and offers to take it back (U4). */
 export function withUndo(message: string, change: () => void) {
-  const { plan, rough, needsBalances } = useStore.getState();
+  const { plan, rough, needsBalances, checkIns } = useStore.getState();
   change();
   if (!plan) {
     toast.success(message);
@@ -20,7 +20,7 @@ export function withUndo(message: string, change: () => void) {
     duration: 10_000,
     action: {
       label: 'Undo',
-      onClick: () => useStore.setState({ plan, rough, needsBalances, preview: null }),
+      onClick: () => useStore.setState({ plan, rough, needsBalances, checkIns, preview: null }),
     },
   });
 }

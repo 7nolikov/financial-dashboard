@@ -99,7 +99,7 @@ function PlanSections({ plan, readOnly = false }: { plan: Plan; readOnly?: boole
         {!readOnly && (
           <RowLink
             to="/plan/balances"
-            title="Update all balances"
+            title="Check in: update my numbers"
             detail={`Last updated ${monthName(plan.asOf)}`}
           />
         )}

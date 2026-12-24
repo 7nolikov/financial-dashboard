@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { projectPlan, type Plan } from '../../src/engine';
-import { dueEvents, estimateOwed, moveToMonth } from '../../src/state/balances';
-import { debt, expense, plan } from '../engine/helpers';
+import { amountKey, dueEvents, estimateOwed, moveToMonth } from '../../src/state/balances';
+import { debt, expense, income, plan } from '../engine/helpers';
 
 const now = { cash: 1000, byId: {} };
 const spentOnce = (p: Plan) => projectPlan(p).reduce((sum, m) => sum + m.oneOffExpenses, 0);
@@ -24,8 +24,32 @@ describe('updating balances in a later month', () => {
     expect(spentOnce(next)).toBe(20_000);
   });
 
-  it('asks about nothing in the month the plan was made', () => {
-    expect(dueEvents(plan({ expenses: [once] }), '2026-01')).toEqual([]);
+  it('asks about this month too, without assuming it has happened', () => {
+    const p = plan({ expenses: [once] });
+    expect(dueEvents(p, '2026-01')).toMatchObject([{ label: 'Car', overdue: false }]);
+    expect(dueEvents(p, '2026-02')).toMatchObject([{ label: 'Car', overdue: true }]);
+    const later = plan({ expenses: [{ ...once, fromAge: 41 }] });
+    expect(dueEvents(later, '2026-06')).toEqual([]);
+  });
+
+  it('takes over new pay and spending, and keeps what was not reviewed', () => {
+    const p = plan({ incomes: [income(2400)], expenses: [expense(1500), expense(300)] });
+    const [pay, first] = [p.incomes[0]!, p.expenses[0]!];
+    const next = moveToMonth(p, '2027-01', {
+      ...now,
+      amounts: { [amountKey('income', pay.id)]: 2600, [amountKey('expense', first.id)]: 1550 },
+      done: new Set(),
+    });
+    expect(next.incomes[0]!.amount).toBe(2600);
+    expect(next.expenses.map((e) => e.amount)).toEqual([1550, 300]);
+  });
+
+  it('forgets the mortgage of a home once it is repaid', () => {
+    const loan = debt(1000, 0, 100);
+    const p = plan({ debts: [loan], home: { value: 200_000, debtId: loan.id } });
+    const next = moveToMonth(p, '2027-01', { cash: 0, byId: { [loan.id]: 0 }, done: new Set() });
+    expect(next.debts).toEqual([]);
+    expect(next.home).toEqual({ value: 200_000 });
   });
 
   it('turns a planned loan into a debt with its real balance', () => {

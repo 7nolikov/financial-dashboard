@@ -3,12 +3,13 @@
 Binding decisions for the Financial Life Tracker. Where another document in `docs/`, a code comment or
 UI copy contradicts an accepted record, the record wins and the other text is a defect.
 
-| ADR                                            | Decision                                        | Status   |
-| ---------------------------------------------- | ----------------------------------------------- | -------- |
-| [0001](0001-platform-characteristics-goals.md) | Platform goals and strict characteristics       | Accepted |
-| [0002](0002-technology-stack.md)               | Technology stack                                | Accepted |
-| [0003](0003-financial-calculation-model.md)    | Financial calculation model for ordinary people | Accepted |
-| [0004](0004-mobile-first-web-app.md)           | Mobile-first web app, no native apps            | Accepted |
+| ADR                                            | Decision                                         | Status   |
+| ---------------------------------------------- | ------------------------------------------------ | -------- |
+| [0001](0001-platform-characteristics-goals.md) | Platform goals and strict characteristics        | Accepted |
+| [0002](0002-technology-stack.md)               | Technology stack                                 | Accepted |
+| [0003](0003-financial-calculation-model.md)    | Financial calculation model for ordinary people  | Accepted |
+| [0004](0004-mobile-first-web-app.md)           | Mobile-first web app, no native apps             | Accepted |
+| [0005](0005-from-answer-to-decision.md)        | From an answer to a decision: what-if, next step | Accepted |
 
 ## Rules
 

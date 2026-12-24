@@ -10,7 +10,7 @@ type Answers = {
   pension?: string;
 };
 
-export async function startPlan(page: Page, answers: Answers = {}) {
+export async function startPlan(page: Page, answers: Answers = {}, hasResult = true) {
   const a: Required<Omit<Answers, 'pension'>> & Answers = {
     birth: '1986-05-20',
     pay: '2400',
@@ -31,7 +31,7 @@ export async function startPlan(page: Page, answers: Answers = {}) {
   if (a.pension === undefined) await page.getByLabel("I don't know").check();
   else await page.getByLabel('Monthly state pension').fill(a.pension);
   await page.getByRole('button', { name: 'Show my result' }).click();
-  await expect(page.getByTestId('money-lasts')).toBeVisible();
+  if (hasResult) await expect(page.getByTestId('money-lasts')).toBeVisible();
 }
 
 export const openTab = (page: Page, name: string) =>

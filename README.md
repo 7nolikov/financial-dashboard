@@ -16,6 +16,10 @@ Not a finished product. A working, deployed sandbox.
 
 - An example to look around in first, before any questions
 - A first result from five answers, with more detail when you want it
+- What if: move sliders for spending, investing, work and income, and see the effect at once
+- The smallest change that reaches your goal, and one next step at a time
+- Life events to test: a child, a home, a lost job, part-time work, a big cost, care
+- A check-in that shows progress since last time
 - Money left each month, safety buffer, debt-free age, retirement gap, and how long the money lasts
 - Every plan calculated twice: as expected, and with weaker returns and faster price rises
 - Homes, mortgages and locked workplace pensions

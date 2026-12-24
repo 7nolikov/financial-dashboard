@@ -24,9 +24,10 @@ const SERIES = {
   cautious: { label: 'Cautious case', color: '#0e8a6d', dash: '5 4' },
   netWorth: { label: 'Net worth', color: '#4a3aa7', dash: undefined },
   debt: { label: 'Debts', color: '#c98500', dash: undefined },
+  before: { label: 'Without changes', color: '#6b7a74', dash: undefined },
 } as const;
 type Key = keyof typeof SERIES;
-const KEYS = Object.keys(SERIES) as Key[];
+const ALL_KEYS = Object.keys(SERIES) as Key[];
 
 type Range = 'ten' | 'retirement' | 'all';
 type Row = { ageMonths: number } & Record<Key, number>;
@@ -34,7 +35,17 @@ type Row = { ageMonths: number } & Record<Key, number>;
 /** Room for the axis labels at the normal text size. */
 const PAD = { left: 52, right: 14, top: 26, bottom: 28 };
 
-export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation }) {
+export function Chart({
+  plan,
+  evaluation,
+  before,
+}: {
+  plan: Plan;
+  evaluation: Evaluation;
+  /** The plan without the changes being tried, for comparison. */
+  before?: Evaluation;
+}) {
+  const KEYS = before ? ALL_KEYS : ALL_KEYS.filter((k) => k !== 'before');
   const [range, setRange] = useState<Range>('all');
   const todaysEuros = useStore((s) => s.euros) === 'today';
   const [shown, setShown] = useState<Record<Key, boolean>>({
@@ -42,6 +53,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
     cautious: true,
     netWorth: false,
     debt: false,
+    before: true,
   });
   const [picked, setPicked] = useState(0);
   const card = useRef<HTMLDivElement>(null);
@@ -65,9 +77,10 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
         cautious: euro(c, c.spendable),
         netWorth: euro(p, p.netWorth),
         debt: euro(p, p.debt),
+        before: before ? euro(p, before.expected.points[i]!.spendable) : 0,
       };
     });
-  }, [expected, cautious, todaysEuros]);
+  }, [expected, cautious, before, todaysEuros]);
 
   const canShowRetirement = retirement - now >= 12;
   const count =
@@ -120,6 +133,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
 
   const firstGap = expected.results.shortfalls[0];
   const events = lifeEvents(plan, expected);
+  const eventsNow = events.filter((e) => years(e.ageMonths) === years(row.ageMonths));
 
   // Marker names sit above the plot, so they never cover a line.
   const inView = (month: number) => month > now && month <= last.ageMonths;
@@ -135,7 +149,7 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
 
   return (
     <Card className="lg:!p-5 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
-      <div ref={card} className="bg-card lg:flex lg:min-h-[340px] lg:flex-1 lg:flex-col">
+      <div ref={card} className="bg-card lg:flex lg:min-h-[440px] lg:flex-1 lg:flex-col">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-xl font-bold tracking-tight">Your money over time</h2>
@@ -171,6 +185,11 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
               </strong>
             </p>
           ))}
+          {index > 0 && eventsNow.length > 0 && (
+            <p className="basis-full text-muted-foreground">
+              {eventsNow.map((e) => e.text).join(' · ')}
+            </p>
+          )}
         </div>
 
         <div ref={ref} className="mt-2 h-[260px] lg:h-auto lg:min-h-[200px] lg:flex-1">
@@ -276,6 +295,21 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
                   strokeDasharray={SERIES[k].dash}
                 />
               ))}
+              {/* A dot on the line for each thing that changes; the list below names them. */}
+              {shown.spendable &&
+                events
+                  .filter((e) => inView(e.ageMonths))
+                  .map((e, i) => (
+                    <circle
+                      key={i}
+                      cx={x(e.ageMonths)}
+                      cy={y(rows[e.ageMonths - now]!.spendable)}
+                      r={4}
+                      fill="#fff"
+                      stroke={SERIES.spendable.color}
+                      strokeWidth={2}
+                    />
+                  ))}
               <line x1={x(row.ageMonths)} x2={x(row.ageMonths)} y2={innerH} stroke="#10201c" />
               {visible.map((k) => (
                 <circle
@@ -319,21 +353,30 @@ export function Chart({ plan, evaluation }: { plan: Plan; evaluation: Evaluation
             {SERIES[k].label}
           </button>
         ))}
-        <div className="lg:hidden">
-          <EuroChoice />
-        </div>
+        <EuroChoice className="lg:ml-auto" />
       </div>
 
       {events.length > 0 && (
         <div className="mt-4">
           <h3 className="font-bold">What changes and when</h3>
-          <ul className="mt-2">
+          <ul className="mt-1">
             {events.map((e, i) => (
-              <li key={i} className="flex items-baseline gap-3 py-1.5">
-                <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
-                  Age {years(e.ageMonths)}
-                </span>
-                <span className="min-w-0 break-words">{e.text}</span>
+              <li key={i}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (e.ageMonths > last.ageMonths) setRange('all');
+                    setPicked(e.ageMonths - now);
+                    if (!matchMedia('(min-width: 1024px)').matches)
+                      card.current?.scrollIntoView({ block: 'nearest' });
+                  }}
+                  className="-mx-2 flex min-h-[44px] w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-muted"
+                >
+                  <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
+                    Age {years(e.ageMonths)}
+                  </span>
+                  <span className="min-w-0 break-words">{e.text}</span>
+                </button>
               </li>
             ))}
           </ul>

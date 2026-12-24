@@ -4,7 +4,7 @@ The binding decisions are in [ADR-0004](adr/0004-mobile-first-web-app.md). This 
 
 ## Principles
 
-1. Answers first, chart second.
+1. The answer first, then one next step, then the chart.
 2. Design at 360 px, then extend. From 1024 px the results sit beside the chart, and the plan opens in a side
    panel.
 3. Plain words. No "nominal", "FIRE", "drawdown" or grades.
@@ -15,8 +15,8 @@ The binding decisions are in [ADR-0004](adr/0004-mobile-first-web-app.md). This 
 - One deep green (`--primary`) on quiet green-grey surfaces. Colours are tokens in `src/index.css`; do not use
   Tailwind's palette directly.
 - Figtree, served with the app (no request to a font service), with system fonts for other alphabets.
-- White cards with a soft shadow. A badge with an icon and a word gives the verdict: covered, tight or falls
-  short.
+- White cards with a soft shadow. A badge with an icon and a word gives the verdict
+  (see [ADR-0005](adr/0005-from-answer-to-decision.md)).
 - The life bar under the main answer shows working, not working and money short from today to the planning
   age. It is decoration for screen readers, because the text says the same.
 - Far-off amounts are rounded to 2 or 3 digits. Amounts someone entered are shown exactly.
@@ -36,12 +36,13 @@ engine type and in `src/state/validate.ts`.
 
 ## Chart
 
-| Series          | Colour    | Line             |
-| --------------- | --------- | ---------------- |
-| Spendable money | `#0e8a6d` | solid, soft fill |
-| Cautious case   | `#0e8a6d` | dashed           |
-| Net worth       | `#4a3aa7` | solid            |
-| Debts           | `#c98500` | solid            |
+| Series          | Colour    | Line                |
+| --------------- | --------- | ------------------- |
+| Spendable money | `#0e8a6d` | solid, soft fill    |
+| Cautious case   | `#0e8a6d` | dashed              |
+| Net worth       | `#4a3aa7` | solid               |
+| Debts           | `#c98500` | solid               |
+| Without changes | `#6b7a74` | solid, What if only |
 
 The three hues pass a check for colour-blind separation (lowest difference 16.4) and 3:1 contrast on white.
 Re-check them before changing any. Red is reserved for a shortfall. Values are available by touch, by slider

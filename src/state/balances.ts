@@ -12,37 +12,50 @@ export type DueEvent = {
   id: string;
   label: string;
   amount: number;
+  /** False when it is planned for this very month and may still be to come. */
+  overdue: boolean;
 };
 
-/** One-time events the old plan had placed before this month. */
+/** One-time events the old plan had placed before this month, or in it. */
 export function dueEvents(plan: Plan, today: string): DueEvent[] {
   const before = monthsBetween(plan.birthDate, plan.asOf);
   const now = monthsBetween(plan.birthDate, today);
-  const due = (age: number | undefined) => {
-    if (age === undefined) return false;
-    const month = eventMonth(age, before);
-    return month === null || month < now;
-  };
+  const monthOf = (age: number) => eventMonth(age, before) ?? before - 1;
+  const due = (age: number | undefined): age is number => age !== undefined && monthOf(age) <= now;
   const events: DueEvent[] = [];
-  const add = (kind: DueEvent['kind'], id: string, label: string, amount: number) =>
-    events.push({ key: `done-${kind}-${id}`, kind, id, label, amount });
+  const add = (kind: DueEvent['kind'], id: string, label: string, amount: number, age: number) =>
+    events.push({
+      key: `done-${kind}-${id}`,
+      kind,
+      id,
+      label,
+      amount,
+      overdue: monthOf(age) < now,
+    });
 
   for (const i of plan.incomes)
-    if (i.frequency === 'once' && due(i.fromAge)) add('income', i.id, i.label, i.amount);
+    if (i.frequency === 'once' && due(i.fromAge)) add('income', i.id, i.label, i.amount, i.fromAge);
   for (const e of plan.expenses)
-    if (e.frequency === 'once' && due(e.fromAge)) add('expense', e.id, e.label, e.amount);
-  for (const d of plan.debts) if (due(d.startAge)) add('debt', d.id, d.label, d.balance);
-  if (plan.home && due(plan.home.buyAge)) add('buy', 'home', 'Buying a home', plan.home.value);
+    if (e.frequency === 'once' && due(e.fromAge))
+      add('expense', e.id, e.label, e.amount, e.fromAge);
+  for (const d of plan.debts)
+    if (due(d.startAge)) add('debt', d.id, d.label, d.balance, d.startAge);
+  if (plan.home && due(plan.home.buyAge))
+    add('buy', 'home', 'Buying a home', plan.home.value, plan.home.buyAge);
   if (plan.home && due(plan.home.sellAge))
-    add('sell', 'home', 'Selling your home', plan.home.value);
+    add('sell', 'home', 'Selling your home', plan.home.value, plan.home.sellAge);
   return events;
 }
+
+export const amountKey = (kind: 'income' | 'expense', id: string) => `amount-${kind}-${id}`;
 
 export type NewBalances = {
   cash: number;
   /** By id of the investment or debt. Missing means unchanged. */
   byId: Record<string, number>;
   home?: number;
+  /** Today's pay, pensions and spending, by `amountKey`. Missing means unchanged. */
+  amounts?: Record<string, number>;
   /** Keys of due events that have happened. The others are moved to now. */
   done: Set<string>;
 };
@@ -58,7 +71,8 @@ export function moveToMonth(plan: Plan, today: string, balances: NewBalances): P
   const flows = <T extends Plan['expenses'][number]>(kind: 'income' | 'expense', items: T[]) =>
     items
       .filter((f) => status(kind, f.id) !== 'done')
-      .map((f) => (status(kind, f.id) === 'late' ? { ...f, fromAge: ageNow } : f));
+      .map((f) => (status(kind, f.id) === 'late' ? { ...f, fromAge: ageNow } : f))
+      .map((f) => ({ ...f, amount: balances.amounts?.[amountKey(kind, f.id)] ?? f.amount }));
 
   const next: Plan = {
     ...plan,
@@ -86,6 +100,7 @@ export function moveToMonth(plan: Plan, today: string, balances: NewBalances): P
     if (bought === 'late') home.buyAge = ageNow;
     if (sold === 'late') home.sellAge = ageNow;
     if (home.buyAge === undefined && balances.home !== undefined) home.value = balances.home;
+    if (!next.debts.some((d) => d.id === home.debtId)) delete home.debtId;
     if (sold === 'done' || home.value <= 0) delete next.home;
     else next.home = home;
   }

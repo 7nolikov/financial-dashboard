@@ -1,10 +1,11 @@
+import { BookOpen, Download, FolderOpen, Share2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { exportPlan, withUndo } from '../components/actions';
 import type { Plan } from '../engine';
 import { DAMAGED_KEY, V1_BACKUP_KEY, useStore } from '../state/store';
 import { appURL, download, planFromFile, planLink } from '../state/transfer';
-import { Button, Card, RowLink } from '../ui/kit';
+import { Button, Card, IconBadge, RowLink } from '../ui/kit';
 import { navigate } from '../ui/route';
 
 export function Menu({ plan }: { plan: Plan | null }) {
@@ -29,20 +30,24 @@ export function Menu({ plan }: { plan: Plan | null }) {
           <button
             type="button"
             onClick={() => exportPlan(plan)}
-            className="block min-h-[52px] w-full px-4 py-2 text-left hover:bg-muted"
+            className="flex min-h-[60px] w-full items-center gap-3 px-4 py-2 text-left hover:bg-muted"
           >
-            <span className="block font-medium">Save a copy of my plan</span>
-            <span className="block text-sm text-muted-foreground">
-              A file on this device, to restore later or move to another one
+            <IconBadge icon={Download} />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium">Save a copy of my plan</span>
+              <span className="block text-sm text-muted-foreground">
+                A file on this device, to restore later or move to another one
+              </span>
             </span>
           </button>
         )}
-        <label className="block cursor-pointer px-4 py-3 focus-within:bg-muted hover:bg-muted">
-          <span className="block font-medium">Open a plan file</span>
+        <label className="relative flex min-h-[60px] cursor-pointer items-center gap-3 px-4 py-2 focus-within:bg-muted focus-within:outline focus-within:outline-2 focus-within:-outline-offset-2 focus-within:outline-ring hover:bg-muted">
+          <IconBadge icon={FolderOpen} />
+          <span className="font-medium">Open a plan file</span>
           <input
             type="file"
             accept="application/json,.json"
-            className="mt-2 block min-h-[44px] w-full text-sm"
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             onChange={(e) => {
               const file = e.target.files?.[0];
               e.target.value = '';
@@ -50,8 +55,19 @@ export function Menu({ plan }: { plan: Plan | null }) {
             }}
           />
         </label>
-        <RowLink to="/share" title="Share" detail="The app, or a link to your plan" />
-        <RowLink to="/help" title="How it works" detail="The rules, assumptions and limits" />
+        <RowLink to="/share" icon={Share2} title="Share" detail="The app, or a link to your plan" />
+        <RowLink
+          to="/examples"
+          icon={Users}
+          title="Example people"
+          detail="Six invented lives to look around in"
+        />
+        <RowLink
+          to="/help"
+          icon={BookOpen}
+          title="How it works"
+          detail="The rules, assumptions and limits"
+        />
       </Card>
       {backups.length > 0 && (
         <Card className="space-y-2">
@@ -188,6 +204,44 @@ export function Help() {
           </li>
           <li>One-time amounts are left out of the monthly figures but not out of the plan.</li>
         </ul>
+      </section>
+      <section>
+        <h2>The verdict</h2>
+        <ul>
+          <li>
+            <strong>Covered:</strong> money lasts, also in the cautious case (investments earn 2
+            points less, prices rise 1 point faster). We chose that test; it is not a probability.
+          </li>
+          <li>
+            <strong>Tight:</strong> it lasts if things go as expected, but not in the cautious case.
+          </li>
+          <li>
+            <strong>Nearly there:</strong> it falls short by no more than a year of spending.
+          </li>
+          <li>
+            <strong>Falls short:</strong> more than that is missing.
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h2>What if</h2>
+        <ul>
+          <li>Every change is calculated with the same rules as your plan. Nothing is saved.</li>
+          <li>
+            Suggested changes are the smallest that reach the goal in this calculation, in steps of
+            €10 or one year. They compare options and do not know your situation.
+          </li>
+          <li>Spending less or more is shared over your everyday entries, for life.</li>
+          <li>Extra investing is assumed to earn 4% a year and stops when you stop working.</li>
+          <li>Your state pension stays the same if you stop working earlier or later.</li>
+        </ul>
+      </section>
+      <section>
+        <h2>Your next step</h2>
+        <p>
+          The order is fixed: a monthly deficit, one month of buffer, debt that costs 8% or more,
+          your full buffer, a missing state pension, and then the long run.
+        </p>
       </section>
       <section>
         <h2>Two ways to show amounts</h2>

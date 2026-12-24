@@ -12,7 +12,7 @@ export function Welcome() {
         <Button className="w-full" onClick={() => navigate('/start/1')}>
           Start my plan
         </Button>
-        <Button variant="secondary" className="w-full" onClick={() => navigate('/scenarios')}>
+        <Button variant="secondary" className="w-full" onClick={() => navigate('/examples')}>
           See an example
         </Button>
       </div>

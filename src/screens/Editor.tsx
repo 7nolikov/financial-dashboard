@@ -2,6 +2,8 @@ import { monthsBetween, type Plan } from '../engine';
 import { withUndo } from '../components/actions';
 import {
   ENTITY,
+  IN_SPENDING,
+  NEW_PENSION,
   SETTINGS,
   checkBasics,
   checkHome,
@@ -13,12 +15,13 @@ import {
   toItem,
   type SettingsName,
 } from '../components/entities';
-import { dueEvents, estimateOwed, type DueEvent } from '../state/balances';
+import { amountKey, dueEvents, estimateOwed, type DueEvent } from '../state/balances';
 import { currentMonth } from '../state/clock';
 import { saveBalances, useStore, type ListName, type Lists } from '../state/store';
+import { changeSpending, facts } from '../state/trial';
 import type { Draft, Field } from '../ui/draft';
 import { Form } from '../ui/form';
-import { money } from '../ui/format';
+import { money, monthName } from '../ui/format';
 import { Button } from '../ui/kit';
 import { goBack } from '../ui/route';
 
@@ -27,20 +30,34 @@ const ageNow = (plan: Plan) => Math.floor(monthsBetween(plan.birthDate, plan.asO
 
 export function ItemEditor({ plan, list, id }: { plan: Plan; list: ListName; id: string }) {
   const save = useStore((s) => s.save);
+  const update = useStore((s) => s.update);
+  const rough = useStore((s) => s.rough);
   const remove = useStore((s) => s.remove);
-  const { fields } = ENTITY[list];
+  const newDebt = list === 'debts' && id === 'new';
+  const fields = newDebt ? [...ENTITY.debts.fields, IN_SPENDING] : ENTITY[list].fields;
+  const { everyday } = facts(plan);
   const item = plan[list].find((i) => i.id === id);
 
-  if (!item && id !== 'new') {
+  if (!item && id !== 'new' && id !== 'new-pension') {
     return <p>This entry no longer exists.</p>;
   }
   return (
     <Form
       id={`${list}/${id}`}
       fields={fields}
-      initial={item ? toDraft(fields, item) : newItemDraft(list)}
-      check={(v) => checkItem(list, v, ageNow(plan))}
-      onSave={(v) => {
+      initial={
+        item
+          ? toDraft(fields, item)
+          : id === 'new-pension'
+            ? NEW_PENSION
+            : { ...newItemDraft(list), ...(newDebt ? { inSpending: rough } : {}) }
+      }
+      check={(v) => checkItem(list, v, ageNow(plan), everyday)}
+      onSave={({ inSpending, ...v }) => {
+        if (inSpending === true) {
+          const { expenses } = changeSpending(plan, -(v['payment'] as number));
+          update({ expenses: expenses.filter((e) => e.amount > 0) });
+        }
         save(list, toItem(v, item?.id) as Lists[typeof list]);
         close();
       }}
@@ -112,13 +129,31 @@ export function SettingsEditor({ plan, name }: { plan: Plan; name: SettingsName 
   );
 }
 
-/** All balances at once, so the plan's starting month is true for every one. */
+/**
+ * All numbers at once, so the plan's starting month is true for every one. In a later
+ * month that includes pay, pensions and spending: old amounts would quietly be read as
+ * amounts at new prices.
+ */
 export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: () => void }) {
   const today = currentMonth();
   const due = dueEvents(plan, today);
   const keyOf = (kind: DueEvent['kind']) => due.find((e) => e.kind === kind)?.key;
   const [bought, sold] = [keyOf('buy'), keyOf('sell')];
   const home = plan.home && (plan.home.buyAge === undefined || bought) ? plan.home : undefined;
+
+  const ages = {
+    then: monthsBetween(plan.birthDate, plan.asOf),
+    now: monthsBetween(plan.birthDate, today),
+  };
+  const amounts =
+    plan.asOf === today
+      ? []
+      : (['income', 'expense'] as const).flatMap((kind) =>
+          (kind === 'income' ? plan.incomes : plan.expenses)
+            .filter((f) => f.frequency !== 'once' && (f.toAge ?? Infinity) * 12 > ages.now)
+            .map((f) => ({ key: amountKey(kind, f.id), kind, flow: f })),
+        );
+  const firstOf = (kind: string) => amounts.find((a) => a.kind === kind)?.key;
 
   const fields: Field[] = [
     ...due.map((e): Field => ({
@@ -127,7 +162,12 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       type: 'check',
       hint: 'Leave it off if it is still to come.',
     })),
-    { name: 'cash', label: 'Cash and current accounts', type: 'money' },
+    {
+      name: 'cash',
+      label: 'Cash and current accounts',
+      type: 'money',
+      heading: amounts.length ? 'What you have now' : undefined,
+    },
     ...plan.investments.map((i): Field => ({ name: i.id, label: i.label, type: 'money' })),
     ...plan.debts.flatMap((d): Field[] => {
       const key = due.find((e) => e.kind === 'debt' && e.id === d.id)?.key;
@@ -145,9 +185,21 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
           } as Field,
         ]
       : []),
+    ...amounts.map(({ key, kind, flow }): Field => ({
+      name: key,
+      label: `${flow.label}, ${flow.frequency === 'yearly' ? 'a year' : 'a month'}`,
+      type: 'money',
+      heading:
+        key !== firstOf(kind)
+          ? undefined
+          : kind === 'income'
+            ? 'What comes in now'
+            : 'What you spend now',
+      hint: `Was ${money(flow.amount)} in ${monthName(plan.asOf)}.`,
+    })),
   ];
   const initial: Draft = {
-    ...Object.fromEntries(due.map((e) => [e.key, true])),
+    ...Object.fromEntries(due.map((e) => [e.key, e.overdue])),
     cash: String(Math.round(plan.cash)),
     ...Object.fromEntries(plan.investments.map((i) => [i.id, String(Math.round(i.balance))])),
     ...Object.fromEntries(
@@ -157,11 +209,12 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
       ]),
     ),
     ...(home ? { home: String(Math.round(home.value)) } : {}),
+    ...Object.fromEntries(amounts.map(({ key, flow }) => [key, String(flow.amount)])),
   };
 
   return (
     <Form
-      id="balances"
+      id={`balances-${plan.asOf}`}
       fields={fields}
       initial={initial}
       onSave={(v) => {
@@ -170,6 +223,9 @@ export function BalancesEditor({ plan, onDone = close }: { plan: Plan; onDone?: 
           cash: cash as number,
           byId: Object.fromEntries(
             Object.entries(rest).filter((e): e is [string, number] => typeof e[1] === 'number'),
+          ),
+          amounts: Object.fromEntries(
+            amounts.flatMap(({ key }) => (typeof v[key] === 'number' ? [[key, v[key]]] : [])),
           ),
           ...(typeof homeValue === 'number' ? { home: homeValue } : {}),
           done: new Set(due.filter((e) => v[e.key] === true).map((e) => e.key)),

@@ -1,17 +1,24 @@
-import { ChartLine, ClipboardList, Menu as MenuIcon, Users, type LucideIcon } from 'lucide-react';
+import {
+  ChartLine,
+  ClipboardList,
+  Menu as MenuIcon,
+  SlidersHorizontal,
+  type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
 import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { evaluate } from './engine';
 import { BalancesEditor, HomeEditor, ItemEditor, SettingsEditor } from './screens/Editor';
+import { Examples } from './screens/Examples';
 import { Help, Menu, Share } from './screens/Extras';
 import { PlanScreen } from './screens/PlanScreen';
 import { Result } from './screens/Result';
-import { Scenarios } from './screens/Scenarios';
 import { Start } from './screens/Start';
 import { nextStep } from './screens/start-steps';
 import { Welcome } from './screens/Welcome';
+import { WhatIf } from './screens/WhatIf';
 import { currentMonth } from './state/clock';
 import { useShown } from './state/shown';
 import { useStorageStatus, useStore } from './state/store';
@@ -19,11 +26,11 @@ import { planFromHash } from './state/transfer';
 import { Button, Notice, Sheet } from './ui/kit';
 import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
 
-type Tab = 'result' | 'plan' | 'scenarios';
+type Tab = 'result' | 'what-if' | 'plan';
 const TABS: { id: Tab; path: string; label: string; icon: LucideIcon }[] = [
   { id: 'result', path: '/', label: 'Result', icon: ChartLine },
+  { id: 'what-if', path: '/what-if', label: 'What if', icon: SlidersHorizontal },
   { id: 'plan', path: '/plan', label: 'My plan', icon: ClipboardList },
-  { id: 'scenarios', path: '/scenarios', label: 'Scenarios', icon: Users },
 ];
 const SETTINGS_TITLES = {
   basics: 'Age and retirement',
@@ -55,6 +62,7 @@ function useSheet(parts: string[]): View | null {
   if (first === 'menu') return { title: 'Menu', parent: '/', body: <Menu plan={plan} /> };
   if (first === 'share') return { title: 'Share', parent: '/menu', body: <Share plan={plan} /> };
   if (first === 'help') return { title: 'How it works', parent: '/menu', body: <Help /> };
+  if (first === 'examples') return { title: 'Example people', parent: '/', body: <Examples /> };
   if (first !== 'plan' || !plan) return null;
 
   const view = (title: string, body: ReactNode): View => ({
@@ -75,7 +83,7 @@ function useSheet(parts: string[]): View | null {
     return view(SETTINGS_TITLES[name], <SettingsEditor key={name} plan={plan} name={name} />);
   }
   if (name === 'home') return view('Home', <HomeEditor plan={plan} />);
-  if (name === 'balances') return view('Update balances', <BalancesEditor plan={plan} />);
+  if (name === 'balances') return view('Check in', <BalancesEditor plan={plan} />);
   return null;
 }
 
@@ -91,7 +99,7 @@ function Shell() {
   // Menu, share and help open above whichever screen was there before.
   const lastTab = useRef<Tab>('result');
   const tab: Tab =
-    parts[0] === 'plan' || parts[0] === 'scenarios' ? parts[0] : sheet ? lastTab.current : 'result';
+    parts[0] === 'plan' || parts[0] === 'what-if' ? parts[0] : sheet ? lastTab.current : 'result';
   useEffect(() => {
     lastTab.current = tab;
   }, [tab]);
@@ -107,6 +115,8 @@ function Shell() {
 
   const result = waiting ? (
     <AskBalances />
+  ) : active && evaluation && tab === 'what-if' ? (
+    <WhatIf plan={active} evaluation={evaluation} />
   ) : active && evaluation ? (
     <Result plan={active} evaluation={evaluation} />
   ) : (
@@ -114,12 +124,7 @@ function Shell() {
   );
 
   const step = parts[0] === 'start' ? Math.min(5, Math.max(1, Number(parts[1]) || 1)) : null;
-  const tabBody =
-    tab === 'scenarios' ? (
-      <Scenarios />
-    ) : tab === 'plan' && active && !waiting ? (
-      <PlanScreen />
-    ) : null;
+  const tabBody = tab === 'plan' && active && !waiting ? <PlanScreen /> : null;
   const tabTitle =
     tab === 'plan' && preview?.summary ? 'Example plan' : TABS.find((t) => t.id === tab)!.label;
 

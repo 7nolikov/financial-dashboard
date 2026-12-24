@@ -1,6 +1,6 @@
 # Status
 
-Version 2.0.0 implements ADR-0001 to ADR-0004. Requirement status is kept in ADR-0001 and ADR-0004.
+Version 2.0.0 implements ADR-0001 to ADR-0005. Requirement status is kept in ADR-0001 and ADR-0004.
 
 ## Checked
 
@@ -15,6 +15,10 @@ Version 2.0.0 implements ADR-0001 to ADR-0004. Requirement status is kept in ADR
       offline start, chart
 - [ ] Android phone with Chrome: the same
 - [ ] One pass with VoiceOver or TalkBack
+
+## Open: needs real people
+
+- [ ] Five people without a finance background, by the criteria of W5 in ADR-0005
 
 ## Later
 

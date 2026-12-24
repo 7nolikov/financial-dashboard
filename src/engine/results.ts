@@ -148,3 +148,19 @@ export function evaluate(plan: Plan): Evaluation {
         : 'holds';
   return { expected, cautious, verdict };
 }
+
+/** How a plan stands, in the five ways a person needs to tell apart (ADR-0005). */
+export type Outlook = 'unknown' | 'holds' | 'tight' | 'nearly' | 'short';
+
+/** A lasting gap of up to a year of spending is something small changes can close. */
+const NEARLY_MONTHS = 12;
+
+export function outlook(plan: Plan, { expected, verdict }: Evaluation): Outlook {
+  const spends = plan.expenses.some((e) => e.frequency !== 'once' && e.amount > 0);
+  if (!spends && plan.debts.length === 0) return 'unknown';
+  if (verdict === 'holds') return 'holds';
+  if (verdict === 'expected-only') return 'tight';
+  const yearly = expected.points.slice(-12).map((p) => (p.expenses + p.debtPayments) / p.index);
+  const limit = mean(yearly) * NEARLY_MONTHS;
+  return expected.results.shortfalls.every((s) => s.depth.today <= limit) ? 'nearly' : 'short';
+}

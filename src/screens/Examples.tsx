@@ -23,7 +23,7 @@ const ICONS: Record<string, LucideIcon> = {
   'near-retirement': Sunset,
 };
 
-export function Scenarios() {
+export function Examples() {
   const setPreview = useStore((s) => s.setPreview);
   return (
     <div className="space-y-5">
@@ -67,9 +67,10 @@ export function Scenarios() {
             target="_blank"
             rel="noreferrer"
           >
-            old-age pension in 2023, before tax
+            old-age pension in 2023
           </a>
-          . The other amounts are illustrations, not statistics.
+          . That pension is before tax and used here as if none were due, which is a little
+          optimistic. The other amounts are illustrations, not statistics.
         </p>
       </section>
       <section>

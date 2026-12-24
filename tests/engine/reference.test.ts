@@ -273,3 +273,70 @@ describe('rules beyond the reference examples', () => {
     expect(at(50_000, 2000)).toBe('short');
   });
 });
+
+/** Each of these failed to notice a deliberate fault before; the working is in the title. */
+describe('rules that need their own number', () => {
+  const at = (p: Plan, month: number) => projectPlan(p)[month]!;
+
+  it('cash interest: €10,000 at 3% is €10,300 after 12 months', () => {
+    expect(at(plan({ cash: 10_000, cashRate: 0.03 }), 12).cash).toBeCloseTo(10_300, 2);
+  });
+
+  it('a home follows its own growth, or prices when none is given', () => {
+    const home = (growth?: number) =>
+      at(
+        plan({
+          inflation: 0.02,
+          home: { value: 200_000, ...(growth === undefined ? {} : { growth }) },
+        }),
+        24,
+      ).home;
+    expect(home(0.05)).toBeCloseTo(200_000 * 1.05 ** 2, 2);
+    expect(home()).toBeCloseTo(200_000 * 1.02 ** 2, 2);
+  });
+
+  it('planned saving rises with prices: €100 is €110.25 after 24 months at 5%', () => {
+    const p = plan({
+      inflation: 0.05,
+      cash: 100_000,
+      investments: [investment(0, { contribution: 100 })],
+    });
+    expect(at(p, 24).contributions).toBeCloseTo(110.25, 2);
+  });
+
+  it('a future loan is priced when it starts and its payment is fixed from then on', () => {
+    const p = plan({
+      birthDate: '1987-01-15', // 39, so the loan starts in month 13
+      inflation: 0.05,
+      cash: 100_000,
+      debts: [debt(10_000, 0, 100, { startAge: 40 })],
+    });
+    const factor = 1.05 ** (13 / 12);
+    expect(at(p, 13).loanProceeds).toBeCloseTo(10_000 * factor, 2);
+    expect(at(p, 14).debtPayments).toBeCloseTo(100 * factor, 2);
+    expect(at(p, 60).debtPayments).toBeCloseTo(100 * factor, 2);
+  });
+
+  it('a locked pension opens in the month of its age, not before', () => {
+    const p = plan({ investments: [investment(5000, { availableFromAge: 41 })] });
+    expect(at(p, 11)).toMatchObject({ accessible: 0, locked: 5000 });
+    expect(at(p, 12)).toMatchObject({ accessible: 5000, locked: 0 });
+  });
+
+  it('saving stops at the age entered: 24 payments from 40 to 42', () => {
+    const p = plan({
+      cash: 100_000,
+      investments: [investment(0, { contribution: 100, contributeToAge: 42 })],
+    });
+    expect(at(p, 60).accessible).toBeCloseTo(2400, 6);
+  });
+
+  it('a one-off gift is not monthly income', () => {
+    const p = plan({
+      incomes: [income(2000), income(12_000, { frequency: 'once', fromAge: 40, kind: 'other' })],
+      expenses: [expense(1500)],
+    });
+    expect(run(p).results.monthlyMargin).toBeCloseTo(500, 6);
+    expect(at(p, 1).cash).toBeCloseTo(12_500, 6);
+  });
+});

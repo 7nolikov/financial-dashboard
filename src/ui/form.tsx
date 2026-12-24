@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import {
+  Fragment,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { isVisible, readDraft, type Draft, type Errors, type Field, type Values } from './draft';
 import { Button } from './kit';
 
@@ -183,17 +191,22 @@ export function Form({
       {fields
         .filter((f) => isVisible(f, draft))
         .map((f) => (
-          <FieldRow
-            key={f.name}
-            field={f}
-            value={draft[f.name]}
-            error={errors[f.name]}
-            onChange={(v) => change(f.name, v)}
-          />
+          <Fragment key={f.name}>
+            {f.heading && <h2 className="pt-2 text-lg font-bold tracking-tight">{f.heading}</h2>}
+            <FieldRow
+              field={f}
+              value={draft[f.name]}
+              error={errors[f.name]}
+              onChange={(v) => change(f.name, v)}
+            />
+          </Fragment>
         ))}
-      <Button type="submit" className="w-full">
-        {submitLabel}
-      </Button>
+      {/* In view on long forms, but out of the way when a keyboard leaves little room. */}
+      <div className="z-10 -mx-4 bg-background px-4 py-3 [@media(min-height:500px)]:sticky [@media(min-height:500px)]:bottom-0">
+        <Button type="submit" className="w-full">
+          {submitLabel}
+        </Button>
+      </div>
       {children}
     </form>
   );

@@ -11,7 +11,14 @@ export const AVERAGE_NET_PAY = 2500;
 /** Average EU old-age pension per beneficiary, 2023: €17,327 a year (gross). */
 export const AVERAGE_PENSION = 1440;
 
-export type Example = { id: string; title: string; summary: string; build: (asOf: string) => Plan };
+export type Example = {
+  id: string;
+  /** For the switch above the result. */
+  short: string;
+  title: string;
+  summary: string;
+  build: (asOf: string) => Plan;
+};
 
 const DEFAULT_PLAN = {
   retirementAge: DEFAULTS.retirementAge,
@@ -59,6 +66,7 @@ const rate = DEFAULTS.investmentRate;
 export const EXAMPLES: Example[] = [
   {
     id: 'renter',
+    short: 'Renter',
     title: 'Renter on an average wage',
     summary: 'Age 34, rents alone and saves a little each month',
     build: (asOf) =>
@@ -79,6 +87,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     id: 'homeowner',
+    short: 'Homeowner',
     title: 'Homeowner with a mortgage',
     summary: 'Age 41, about halfway through paying for a home',
     build: (asOf) =>
@@ -107,6 +116,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     id: 'parent',
+    short: 'Parent',
     title: 'Parent paying for childcare',
     summary: 'Age 36, one child aged 2, a tight budget until school starts',
     build: (asOf) =>
@@ -148,6 +158,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     id: 'self-employed',
+    short: 'Self-employed',
     title: 'Self-employed, uneven income',
     summary: 'Age 45, one good season a year and a small state pension',
     build: (asOf) =>
@@ -172,6 +183,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     id: 'late-start',
+    short: '50, little saved',
     title: 'Aged 50 with little saved',
     summary: 'Steady job, a car loan and not much put aside yet',
     build: (asOf) =>
@@ -193,6 +205,7 @@ export const EXAMPLES: Example[] = [
   },
   {
     id: 'near-retirement',
+    short: 'Near retirement',
     title: 'Aged 62, close to retirement',
     summary: 'Owns a home, stops work at 65, state pension from 67',
     build: (asOf) =>

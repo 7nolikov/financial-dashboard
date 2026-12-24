@@ -111,6 +111,15 @@ const FIELDS: Record<ListName, Field[]> = {
   ],
 };
 
+/** Asked once, for a new debt: its payment may already be counted as spending. */
+export const IN_SPENDING: Field = {
+  name: 'inSpending',
+  label: 'This payment is already in my spending',
+  type: 'check',
+  hint: 'We take it out there, so it is not counted twice.',
+  when: (d) => !d['startAge'],
+};
+
 export const ENTITY: Record<
   ListName,
   { title: string; add: string; edit: string; empty: string; fields: Field[] }
@@ -146,6 +155,13 @@ export const ENTITY: Record<
 };
 
 type Item = Income | Expense | Investment | Debt;
+
+export const NEW_PENSION: Draft = {
+  label: 'State pension',
+  kind: 'pension',
+  frequency: 'monthly',
+  fromAge: String(DEFAULTS.pensionAge),
+};
 
 export function newItemDraft(list: ListName): Draft {
   if (list === 'incomes') return { frequency: 'monthly', kind: 'employment' };
@@ -184,7 +200,12 @@ export function toItem(values: Values, id?: string): Item {
 
 const n = (v: Values[string]) => (typeof v === 'number' ? v : undefined);
 
-export function checkItem(list: ListName, values: Values, ageNow: number): Errors {
+export function checkItem(
+  list: ListName,
+  values: Values,
+  ageNow: number,
+  everyday = Infinity,
+): Errors {
   const errors: Errors = {};
   const order = (from: string, to: string) => {
     const a = n(values[from]) ?? ageNow;
@@ -199,10 +220,15 @@ export function checkItem(list: ListName, values: Values, ageNow: number): Error
   }
   if (list === 'investments') order('contributeFromAge', 'contributeToAge');
   if (list === 'debts') {
+    const payment = n(values['payment'])!;
+    if (values['inSpending'] === true && payment > everyday) {
+      errors['inSpending'] =
+        `Your everyday spending is only ${money(everyday)} a month, so this payment cannot be part of it.`;
+    }
     const balance = n(values['balance'])!;
     const interest = (balance * n(values['rate'])!) / 12;
     if (balance === 0) errors['balance'] = 'Enter more than 0.';
-    else if (n(values['payment'])! <= interest) {
+    else if (payment <= interest) {
       errors['payment'] =
         `Interest alone is ${money(interest)} a month, so this debt would never be paid off. Enter a higher payment.`;
     }
