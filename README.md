@@ -49,6 +49,7 @@ pnpm lint
 pnpm typecheck
 ```
 
+`tests/random/` checks lives nobody thought of; `RANDOM_LIVES=4000 pnpm test tests/random` tries more of them.
 `tests/people/` holds fifty invented people, each with the advice a sensible friend would give first. Run
 `pnpm test` after changing any advice or decision.
 

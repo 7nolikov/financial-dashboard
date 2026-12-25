@@ -152,6 +152,14 @@ describe('each decision, worked out by hand', () => {
     expect(at(45).oneOffExpenses).toBe(8000);
   });
 
+  it('time off and stopping early leave the pension of a partner alone', () => {
+    const base = typical();
+    const theirs = { ...base.incomes.find((i) => i.kind === 'pension')! };
+    base.incomes.push({ ...theirs, id: 'theirs', label: "Partner's pension", amount: 1000 });
+    for (const path of [[choice('break', { age: 45, years: 2 })], [choice('retire', { age: 60 })]])
+      expect(applyLife(base, path).incomes.find((i) => i.id === 'theirs')!.amount).toBe(1000);
+  });
+
   it('two years off work stop pay and lower the pension by 5%', () => {
     const at = live(typical(), choice('break', { age: 45, years: 2, benefit: 700 }));
     expect([44, 45, 46, 47, 67].map((a) => at(a).income)).toEqual([2000, 700, 700, 2000, 950]);
@@ -202,6 +210,15 @@ describe('a path', () => {
     expect(applyLife(alone, [choice('sell', { age: 50 })])).toBe(alone);
   });
 
+  it('an end of work counts for someone whose job is still ahead', () => {
+    const base = { ...typical(), incomes: typical().incomes.filter((i) => i.kind === 'pension') };
+    const path = [choice('retire', { age: 60 }), choice('newjob', { age: 45, pay: 2000 })];
+    const { plan, steps } = layLife(base, path);
+    expect(steps.map((s) => s.blocked)).toEqual([null, null]);
+    expect(plan.retirementAge).toBe(60);
+    expect(layLife(base, [path[0]!]).steps[0]!.blocked).toMatch(/no pay from work/);
+  });
+
   it('two children and two breaks each count', () => {
     const at = live(
       typical(),
@@ -212,6 +229,14 @@ describe('a path', () => {
     );
     expect([42, 43, 59].map((a) => at(a).expenses)).toEqual([1900, 2300, 1900]);
     expect([41, 42, 43, 44].map((a) => at(a).income)).toEqual([0, 2000, 0, 2000]);
+  });
+
+  it('a home bought before a check-in costs no upkeep after it is sold', () => {
+    const path = [choice('home', { age: 41 }), choice('sell', { age: 50 })];
+    const { plan, life } = absorbDue(typical(), { paths: [path], at: 0, tests: [] }, '2027-03');
+    expect(life.paths[0]!.map((c) => c.kind)).toEqual(['sell']);
+    const upkeep = applyLife(plan, life.paths[0]!).expenses.find((e) => /Upkeep/.test(e.label));
+    expect(upkeep).toMatchObject({ fromAge: 41, toAge: 50 });
   });
 
   it('a check-in turns what has happened into entries, and keeps what is ahead', () => {

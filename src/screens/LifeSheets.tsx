@@ -4,10 +4,9 @@ import { changeLife } from '../components/actions';
 import { ImpactLine } from '../components/LifeCard';
 import { LIFE_ICONS } from '../components/life-icons';
 import { LifeLines } from '../components/LifeLines';
-import { evaluate, outlook, type Evaluation, type Plan } from '../engine';
-import { answerOf, impact, missingIn, tightest } from '../state/answer';
+import { evaluate, outlook, type Plan } from '../engine';
+import { answerOf, impact } from '../state/answer';
 import { earliestAge, fitOf, shortageText, wayOut, type Fit } from '../state/fit';
-import { lastsUntil } from '../state/lasts';
 import {
   KINDS,
   applyLife,
@@ -27,10 +26,10 @@ import {
   type Path,
   type Values,
 } from '../state/life';
-import { testLife } from '../state/lived';
+import { comparePaths, sideOf } from '../state/compare';
 import { useShown } from '../state/shown';
 import { newId } from '../state/validate';
-import { money, roughMoney, years } from '../ui/format';
+import { money } from '../ui/format';
 import { Button, Card, Details, IconBadge, Notice } from '../ui/kit';
 import { goBack, navigate } from '../ui/route';
 import { Slider } from '../ui/slider';
@@ -140,7 +139,7 @@ function Editor({
       kind === 'home' ? earliestAge(base, currentPath(life), { id, kind, values: {} }) : null;
     return first === null ? {} : { age: first };
   });
-  const { title, note, test } = describeKind(kind);
+  const { note, test } = describeKind(kind);
   const others = useMemo(() => currentPath(life).filter((c) => c.id !== id), [life, id]);
   const before = useMemo(() => {
     const plan = applyLife(base, others);
@@ -245,7 +244,6 @@ function Editor({
           )}
         </Card>
       </div>
-      <h2 className="sr-only">{title}</h2>
       {known && !after.blocked && fit && (
         <FitCard kind={kind} fit={fit} onTry={(v) => setSet((s) => ({ ...s, ...v }))} />
       )}
@@ -334,29 +332,6 @@ const percentOf = (part: number, whole: number) => `${Math.round((part / whole) 
 
 const NAMES = ['Path A', 'Path B'];
 
-type Side = { path: Path; plan: Plan; evaluation: Evaluation };
-
-function hardest({ evaluation, plan }: Side): string {
-  const { points, results } = evaluation.expected;
-  const passing = results.shortfalls.filter((s) => !s.lasting);
-  const gap = passing[0] ?? results.shortfalls[0];
-  if (gap) return `Age ${years(gap.startAgeMonths)}: ${missingIn(points, gap)} missing`;
-  const low = tightest(points);
-  if (!low) return `No tight moment before ${plan.planningAge}`;
-  const p = points[low.index]!;
-  return `Age ${years(low.ageMonths)}: ${roughMoney(p.spendable / p.index)} left`;
-}
-
-const lasting = (e: Evaluation['expected'], goal: number) => {
-  const a = answerOf(e, goal);
-  return a.passing ? `Falls short ${a.text}` : a.text.charAt(0).toUpperCase() + a.text.slice(1);
-};
-const at = ({ evaluation }: Side, month: number, of: 'spendable' | 'netWorth') => {
-  const { points } = evaluation.expected;
-  const p = points[Math.min(points.length - 1, Math.max(0, month - points[0]!.ageMonths))]!;
-  return roughMoney(Math.max(0, p[of]) / p.index);
-};
-
 /** The other path has to differ to say anything, so it starts from one question. */
 function StartCompare({ life }: { life: Life }) {
   const path = currentPath(life);
@@ -399,55 +374,14 @@ function StartCompare({ life }: { life: Life }) {
 export function Compare() {
   const { active, life } = useShown();
   const sides = useMemo(
-    () =>
-      active
-        ? life.paths.map((path): Side => {
-            const plan = applyLife(active, path);
-            return { path, plan, evaluation: evaluate(plan) };
-          })
-        : [],
+    () => (active ? life.paths.map((path) => sideOf(active, path)) : []),
     [active, life.paths],
   );
   const [a, b] = sides;
   if (!active) return null;
   if (!a || !b) return <StartCompare life={life} />;
-  const goal = active.planningAge;
-  const both = [a, b] as const;
-  const describe = (c: Choice) => `${describeKind(c.kind).title}, ${c.values['age']}`;
-  const same = (x: Choice, y: Choice) =>
-    x.kind === y.kind && JSON.stringify(x.values) === JSON.stringify(y.values);
-  const only = (s: Side, o: Side) =>
-    s.path.filter((c) => !o.path.some((d) => same(c, d))).map(describe);
-  const [onlyA, onlyB] = [only(a, b), only(b, a)];
+  const { onlyA, onlyB, rows } = comparePaths(active, a, b, life.tests);
   const equal = onlyA.length + onlyB.length === 0;
-  const now = a.evaluation.expected.results.ageMonths;
-  const stop = Math.min(a.plan.retirementAge, b.plan.retirementAge) * 12;
-  const later = stop - now >= 24 ? stop : now + 120;
-
-  const rows: { name: string; cells: string[] }[] = [
-    { name: 'Money lasts', cells: both.map((s) => lasting(s.evaluation.expected, goal)) },
-    {
-      name: 'If returns and prices are worse',
-      cells: both.map((s) => {
-        const { shortfalls, ageMonths } = s.evaluation.cautious.results;
-        const { text } = lastsUntil(shortfalls[0]?.startAgeMonths, ageMonths, goal);
-        return text.charAt(0).toUpperCase() + text.slice(1);
-      }),
-    },
-    { name: 'Hardest moment', cells: both.map(hardest) },
-    {
-      name: `Money to spend at ${years(later)}`,
-      cells: both.map((s) => at(s, later, 'spendable')),
-    },
-    { name: `Everything owned at ${goal}`, cells: both.map((s) => at(s, goal * 12, 'netWorth')) },
-    ...life.tests.map((t) => ({
-      name: `Test: ${describe(t)}`,
-      cells: both.map((s) => {
-        const { step, evaluation } = testLife({ ...s, base: active }, t);
-        return step.blocked ? 'Not possible' : lasting(evaluation.expected, goal);
-      }),
-    })),
-  ];
   const keep = (i: number) => {
     changeLife(`${NAMES[i]} is now your life. The other path was removed.`, {
       ...life,

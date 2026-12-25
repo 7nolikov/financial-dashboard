@@ -1,0 +1,36 @@
+- table "Path A and path B side by side, at today’s prices":
+    - caption: Path A and path B side by side, at today’s prices
+    - rowgroup:
+        - row /Path A Have a child, \d+ Path B Without that/:
+            - columnheader /Path A Have a child, \d+/
+            - columnheader "Path B Without that"
+    - rowgroup:
+        - row "Money lasts":
+            - rowheader "Money lasts"
+        - row /Age \d+ Age \d+/:
+            - cell /Age \d+/
+            - cell /Age \d+/
+    - rowgroup:
+        - row "If returns and prices are worse":
+            - rowheader "If returns and prices are worse"
+        - row /Age \d+ Age \d+/:
+            - cell /Age \d+/
+            - cell /Age \d+/
+    - rowgroup:
+        - row "Hardest moment":
+            - rowheader "Hardest moment"
+        - 'row /Age \d+: about €\d+ a month missing Age \d+: about €\d+ a month missing/':
+            - 'cell /Age \d+: about €\d+ a month missing/'
+            - 'cell /Age \d+: about €\d+ a month missing/'
+    - rowgroup:
+        - row /Money to spend at \d+/:
+            - rowheader /Money to spend at \d+/
+        - row /€\d+,\d+ €\d+,\d+/:
+            - cell /€\d+,\d+/
+            - cell /€\d+,\d+/
+    - rowgroup:
+        - row /Everything owned at \d+/:
+            - rowheader /Everything owned at \d+/
+        - row "Nothing Nothing":
+            - cell "Nothing"
+            - cell "Nothing"

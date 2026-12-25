@@ -57,3 +57,23 @@ export async function openDetails(page: Page, title: string) {
   const part = page.locator('details', { has: page.getByText(title, { exact: true }) });
   if ((await part.getAttribute('open')) === null) await part.locator('summary').first().click();
 }
+
+export const allScreens = [
+  '',
+  '#/plan',
+  '#/what-if',
+  '#/life/add',
+  '#/life/new/home',
+  '#/life/new/separate',
+  '#/life/compare',
+  '#/examples',
+  '#/menu',
+  '#/share',
+  '#/help',
+  '#/plan/incomes/new',
+  '#/plan/investments/new',
+  '#/plan/debts/new',
+  '#/plan/home',
+  '#/plan/basics',
+  '#/plan/balances',
+];

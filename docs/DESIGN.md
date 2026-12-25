@@ -56,7 +56,7 @@ the decisions and the line share the first screen.
 
 ## Big decisions
 
-- Each kind is described as data in `KINDS` in `src/state/life.ts`: title, note, limits, sliders and what it does to a
+- Each kind is described as data in `src/state/kinds/`: title, note, limits, sliders and what it does to a
   plan. The list, the form, the chart and the tests follow from it. A new kind also needs an icon in
   `src/components/life-icons.ts` and an example worked out by hand in `tests/state/life.test.ts`.
 - The effect is said in words with an arrow. Green and amber only repeat it.

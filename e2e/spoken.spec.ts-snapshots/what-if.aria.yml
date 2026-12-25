@@ -1,0 +1,49 @@
+- main:
+    - status:
+        - heading /Money lasts until age \d+/ [level=1]
+        - paragraph: "/Cautious case: age \\d+/"
+    - paragraph: Falls short
+    - heading "What could you change?" [level=2]
+    - text: Everyday spending
+    - slider "Everyday spending": '0'
+    - text: Invest more
+    - slider "Invest more": '0'
+    - paragraph: /Up to €\d+ is left each month\. It now stays in cash at 0%\./
+    - text: Stop working
+    - slider "Stop working": /\d+/
+    - text: Extra income
+    - slider "Extra income": '0'
+    - paragraph: After tax, from now until you stop working.
+    - checkbox /Invest €\d+,\d+ of cash, and keep your 3-month buffer Investments can fall just when you need the money\./
+    - text: /Invest €\d+,\d+ of cash, and keep your 3-month buffer Investments can fall just when you need the money\./
+    - heading /Ways to reach \d+/ [level=2]
+    - paragraph: The smallest change of each kind, if things go as expected. Tap one to try it.
+    - button /Invest €\d+ more a month and spend €\d+ less a month A little of each lasts past \d+/
+    - button /Invest €\d+ more a month only until \d+/
+    - button /Spend €\d+ less a month lasts past \d+/
+    - button /Work until \d+ only until \d+/
+    - button /Bring in €\d+ more a month only until \d+/
+    - button /Invest the cash above your buffer only until \d+/
+    - heading "Something bigger ahead?" [level=2]
+    - paragraph: A home, a child, another job or a lost one belongs in your life as a big decision.
+    - link "Add a big decision or a test":
+        - /url: '#/life/add'
+    - paragraph: This compares choices; it is not financial advice. Investing here assumes 4% a year, which nobody can promise.
+    - link "How this is worked out":
+        - /url: '#/help'
+    - heading "Your money over time" [level=2]
+    - paragraph: At today's prices
+    - paragraph: Now
+    - paragraph:
+        - text: Spendable money
+        - strong: /€\d+,\d+/
+    - paragraph:
+        - text: Cautious case
+        - strong: the same today
+    - img "Line chart of your money by age. The same figures are in the table below.": /€0 €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ \d+ \d+ \d+ \d+ \d+ Short Stop work about €\d+ a month missing/
+    - text: Look at age
+    - slider "Look at age": '0'
+    - paragraph:
+        - strong: /\d+/
+        - text: You stop working · State pension starts
+    - group: More lines, dates and a table

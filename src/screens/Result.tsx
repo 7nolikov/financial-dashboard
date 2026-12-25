@@ -1,5 +1,5 @@
 import { Armchair, CreditCard, Umbrella, Wallet, type LucideIcon } from 'lucide-react';
-import { Suspense, lazy, useMemo, type ReactNode } from 'react';
+import { Suspense, useMemo, type ReactNode } from 'react';
 import { exportPlan, withUndo } from '../components/actions';
 import { Decisions } from '../components/Decisions';
 import { Headline } from '../components/Headline';
@@ -18,10 +18,14 @@ import { facts } from '../state/trial';
 import type { Decision } from '../state/validate';
 import { duration, money, monthName, percent, roughMoney, years } from '../ui/format';
 import { Button, Card, Details, IconBadge, Notice, TextLink } from '../ui/kit';
+import { lazyScreen } from '../ui/lazy-screen';
 import { navigate, useMediaQuery } from '../ui/route';
 
 /** The heaviest part of the screen: the answer above it does not wait for it. */
-const Chart = lazy(() => import('../components/Chart').then((m) => ({ default: m.Chart })));
+const Chart = lazyScreen(
+  () => import('../components/Chart'),
+  (m) => m.Chart,
+);
 
 export function Result({ lived }: { lived: Lived }) {
   const { plan, evaluation, steps, other } = lived;

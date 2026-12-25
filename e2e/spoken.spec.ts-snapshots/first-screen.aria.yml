@@ -1,0 +1,71 @@
+- banner:
+    - link "Financial Life Tracker":
+        - /url: '#/'
+    - button "Menu"
+- main:
+    - paragraph: Try big decisions before you make them
+    - group "Example people":
+        - button "Renter" [pressed]
+        - button "Homeowner"
+        - button "Parent"
+        - button "Between jobs"
+        - button "Costly debts"
+        - button "Near retirement"
+        - button "Pensioner"
+    - paragraph:
+        - strong: This is an example.
+        - text: /Age \d+, rents alone and puts €\d+ a month aside\./
+    - paragraph: Covered
+    - heading /Money lasts past age \d+/ [level=1]
+    - paragraph: Also if investments earn 2 points less and prices rise 1 point faster.
+    - heading "Your money over time" [level=2]
+    - paragraph: At today's prices
+    - paragraph: Now
+    - paragraph:
+        - text: Spendable money
+        - strong: /€\d+,\d+/
+    - paragraph:
+        - text: Cautious case
+        - strong: the same today
+    - img "Line chart of your money by age. The same figures are in the table below.": /€0 €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ €[\d,.]+[bkmBKM]+ \d+ \d+ \d+ \d+ \d+ \d+ \d+ Stop work/
+    - text: Look at age
+    - slider "Look at age": '0'
+    - button /Add a big decision at \d+/
+    - paragraph:
+        - strong: /\d+/
+        - text: You buy a home
+        - strong: /\d+/
+        - text: You stop working · State pension starts
+    - group: More lines, dates and a table
+    - heading "Big decisions" [level=2]
+    - button "Add"
+    - list:
+        - listitem:
+            - button /Live with a partner Age \d+ · €\d+,\d+ a month of pay Money lasts past \d+/
+        - listitem:
+            - button /Have a child Age \d+ · €\d+ a month for \d+ years €\d+,\d+ less at \d+/
+        - listitem:
+            - button /Buy a home Age \d+ · €\d+,\d+, €\d+,\d+ from savings €\d+,\d+ more at \d+/
+    - paragraph:
+        - strong: If things go wrong.
+        - text: Tests, not counted in your result.
+    - list:
+        - listitem:
+            - button /Lose my job \(test\) Age \d+ · 1 year without pay €\d+,\d+ less at \d+/
+    - button "Compare with another path"
+    - paragraph: Your next step
+    - heading /Put €\d+ more in your buffer/ [level=2]
+    - paragraph: That makes 3 months of spending in cash for surprises. With what is left each month it takes about 3 months.
+    - button "Start my own plan"
+    - group: Money each month, buffer and debt
+    - paragraph: /Balances from June \d+\. Amounts are after tax\. This is not financial advice\./
+    - group: What we assume
+- button "Start my plan"
+- navigation "Main":
+    - link "My life":
+        - /url: '#/'
+    - link "What if":
+        - /url: '#/what-if'
+    - link "My plan":
+        - /url: '#/plan'
+- region "Notifications alt+T"

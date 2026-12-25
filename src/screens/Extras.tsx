@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { exportPlan, remind, withUndo } from '../components/actions';
 import type { Plan } from '../engine';
-import { DAMAGED_KEY, V1_BACKUP_KEY, useStore } from '../state/store';
+import { DAMAGED_KEY, readStored, V1_BACKUP_KEY, useStore } from '../state/store';
 import { appURL, download, planFromFile, planLink } from '../state/transfer';
 import { Button, Card, IconBadge, RowLink } from '../ui/kit';
 import { navigate } from '../ui/route';
@@ -11,7 +11,7 @@ import { navigate } from '../ui/route';
 export function Menu({ plan }: { plan: Plan | null }) {
   const setPlan = useStore((s) => s.setPlan);
   const deletePlan = useStore((s) => s.deletePlan);
-  const backups = [V1_BACKUP_KEY, DAMAGED_KEY].filter((k) => localStorage.getItem(k) !== null);
+  const backups = [V1_BACKUP_KEY, DAMAGED_KEY].filter((k) => readStored(k) !== null);
 
   const importFile = async (file: File) => {
     const imported = file.size < 2_000_000 ? planFromFile(await file.text()) : null;
@@ -91,7 +91,7 @@ export function Menu({ plan }: { plan: Plan | null }) {
             <Button
               key={key}
               variant="secondary"
-              onClick={() => download(`${key}.json`, localStorage.getItem(key) ?? '')}
+              onClick={() => download(`${key}.json`, readStored(key) ?? '')}
             >
               {key === V1_BACKUP_KEY ? 'Download my old plan' : 'Download unreadable data'}
             </Button>
@@ -216,15 +216,19 @@ export function Help() {
             stay.
           </li>
           <li>
-            For a home, a business, a move, a break or a big cost we check whether money is there
-            from that age until you stop working. If not, we say what is missing, and from what age
-            or up to what amount it works.
+            For a home, a business, a move, a break or a big cost, we check that money is there. We
+            look from that age until you stop working. If not, we say what is missing, and from what
+            age or up to what amount it works.
           </li>
           <li>
             Two paths share your numbers and tests. Only the decisions differ. We show both and do
             not say which is better.
           </li>
           <li>Bad luck is a test. It is never counted in your result.</li>
+          <li>
+            <a href="can-i-buy-a-home.html">Can I buy a home?</a> goes through one example, step by
+            step.
+          </li>
           <li>
             Starting amounts are round examples, not statistics. Prices, fees, benefits and leave
             differ by country, so put in your own.
@@ -305,10 +309,11 @@ export function Help() {
         <h2>Your next step</h2>
         <p>
           What you decide is counted in the result, which also says how long money lasts without it.
-          The order is fixed: a monthly deficit or having no pay, one month of buffer, debt that
-          costs 8% or more, your full buffer, a missing state pension, and then the long run. A step
-          you have decided on is not repeated. Suggestions stop at 20% less spending, working until
-          70 and €500 more a month, all steps together. If that is not enough, we say so.
+          The order is fixed. First comes a monthly deficit or having no pay, then one month of
+          buffer. Debt that costs 8% or more is next, then your full buffer. A missing state pension
+          and the long run come last. A step you have decided on is not repeated. Suggestions stop
+          at 20% less spending, working until 70 and €500 more a month, all steps together. If that
+          is not enough, we say so.
         </p>
       </section>
       <section>

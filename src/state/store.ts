@@ -111,6 +111,15 @@ export const useStorageStatus = create<{ damaged: boolean; saveFailed: boolean }
   saveFailed: false,
 }));
 
+/** Null when there is nothing under this key, or when the browser blocks storage. */
+export function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
 function keepCopy(key: string, content: string | null) {
   try {
     if (content) localStorage.setItem(key, content);

@@ -158,10 +158,15 @@ export function nextSteps(
   const decided = (kind: Decision['kind'], ref?: string) =>
     decisions.some((d) => d.kind === kind && (ref === undefined || d.ref === ref));
   const saving = decisions.some((d) => d.kind === 'buffer' && !d.done);
+  // The same months that `bufferMonths` counts, or a cost that starts soon makes them disagree.
+  const year = evaluation.expected.points.slice(1, 13);
+  const outgo =
+    year.reduce((s, p) => s + (p.expenses - p.oneOffExpenses + p.debtPayments) / p.index, 0) /
+    year.length;
   const bufferStep = (months: number): NextStep => {
-    const target = Math.ceil((f.out * months) / 10) * 10;
+    const target = Math.ceil((outgo * months) / 10) * 10;
     const freed = Math.max(10, floor10(f.everyday / 20));
-    const missing = Math.ceil((f.out * months - plan.cash) / 10) * 10;
+    const missing = Math.ceil((outgo * months - plan.cash) / 10) * 10;
     const wait = f.room >= 10 ? Math.ceil(missing / f.room) : null;
     return {
       id: 'buffer',

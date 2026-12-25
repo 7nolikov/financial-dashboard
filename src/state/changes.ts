@@ -143,6 +143,28 @@ export const PREFIX = 'whatif-';
 /** A state pension is built up over a career; this is one year of a 40-year one. */
 export const PENSION_LOSS_PER_YEAR = 0.025;
 
+/** Also entries someone named themselves, such as “Partner's salary”. */
+export const isPartner = (f: { label: string }) => /^partner\b|for two$/i.test(f.label);
+
+/** A state pension of my own that has not started: what I do at work still changes it. */
+export const isPensionAhead = (i: Plan['incomes'][number], ageMonths: number) =>
+  i.kind === 'pension' && !isPartner(i) && (i.fromAge ?? 0) * 12 > ageMonths;
+
+/** The plan as it was before `stopWorkingAt(before, age)`, with what was added since. */
+export function undoStopWorkingAt(plan: Plan, age: number, before: Plan): Plan {
+  const lost = Math.max(0, before.retirementAge - age) * PENSION_LOSS_PER_YEAR;
+  const now = monthsBetween(plan.birthDate, plan.asOf);
+  return {
+    ...plan,
+    retirementAge: before.retirementAge,
+    incomes: plan.incomes.map((i) =>
+      lost > 0 && lost < 1 && isPensionAhead(i, now)
+        ? { ...i, amount: cents(i.amount / (1 - lost)) }
+        : i,
+    ),
+  };
+}
+
 /** Stopping early means fewer years of contributions for a pension that has not started. */
 export function stopWorkingAt(plan: Plan, age: number): Plan {
   const lost = Math.max(0, plan.retirementAge - age) * PENSION_LOSS_PER_YEAR;
@@ -151,9 +173,7 @@ export function stopWorkingAt(plan: Plan, age: number): Plan {
     ...plan,
     retirementAge: age,
     incomes: plan.incomes.map((i) =>
-      lost > 0 && i.kind === 'pension' && (i.fromAge ?? 0) * 12 > now
-        ? { ...i, amount: cents(i.amount * (1 - lost)) }
-        : i,
+      lost > 0 && isPensionAhead(i, now) ? { ...i, amount: cents(i.amount * (1 - lost)) } : i,
     ),
   };
 }

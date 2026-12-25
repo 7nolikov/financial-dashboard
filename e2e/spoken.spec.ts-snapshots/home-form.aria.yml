@@ -1,0 +1,27 @@
+- dialog "Buy a home":
+    - banner:
+        - heading "Buy a home" [level=2]
+        - button "Close"
+    - status:
+        - paragraph: /Money lasts until age \d+/
+        - text: /Money lasts 6 years \d+ months less/
+    - paragraph:
+        - text: You borrow
+        - strong: /€\d+,\d+/
+        - text: /, \d+% of the price, and repay/
+        - strong: /€\d+ a month/
+        - text: /, \d+% of the income then\. Ask a bank early whether it lends that much\./
+    - paragraph: What savings do not pay is borrowed. Fees and upkeep differ a lot between countries, so check yours.
+    - text: Your age then
+    - slider "Your age then": /\d+/
+    - text: Price, in today's money
+    - slider "Price, in today's money": /\d+/
+    - text: Paid from savings
+    - slider "Paid from savings": /\d+/
+    - text: Rent that stops, a month
+    - slider "Rent that stops, a month": /\d+/
+    - text: Taxes and fees, share of the price
+    - slider "Taxes and fees, share of the price": '8'
+    - group: More options
+    - paragraph: The amounts are starting points at today's prices, not advice. Put in your own.
+    - button "Add to my life"

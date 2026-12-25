@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import v1 from '../tests/state/v1-fixture.json' with { type: 'json' };
 import {
+  allScreens,
   expectNoSidewaysScroll,
   isPhone,
   openDetails,
@@ -16,26 +17,6 @@ const seed = (page: Page, content: string) =>
     if (!sessionStorage.getItem('seeded')) localStorage.setItem('flt-state', c);
     sessionStorage.setItem('seeded', '1');
   }, content);
-
-const allScreens = [
-  '',
-  '#/plan',
-  '#/what-if',
-  '#/life/add',
-  '#/life/new/home',
-  '#/life/new/separate',
-  '#/life/compare',
-  '#/examples',
-  '#/menu',
-  '#/share',
-  '#/help',
-  '#/plan/incomes/new',
-  '#/plan/investments/new',
-  '#/plan/debts/new',
-  '#/plan/home',
-  '#/plan/basics',
-  '#/plan/balances',
-];
 
 test('a new visitor explores an example before any question', async ({ page }) => {
   await page.goto('./');

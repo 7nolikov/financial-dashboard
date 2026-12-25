@@ -10,8 +10,9 @@ import {
   floorTo,
   shortAt,
   stopWorkingAt,
+  undoStopWorkingAt,
 } from './changes';
-import { applyLife, currentPath, splitDue, type Choice, type Life } from './life';
+import { applyLife, currentPath, layLife, splitDue, type Choice, type Life } from './life';
 import { DEFAULTS, LIMITS, newId } from './validate';
 
 export { PENSION_LOSS_PER_YEAR, changeSpending, facts, shortAt, workSpan } from './changes';
@@ -164,7 +165,8 @@ export function settle(plan: Plan): { plan: Plan; ids: Map<string, string> } {
   const fresh = <T extends { id: string }>(items: T[]): T[] =>
     items.map((i) => {
       if (!i.id.startsWith(PREFIX)) return i;
-      const id = newId();
+      // What a later decision ends, it has to recognise after a check-in too.
+      const id = newId() + (/-(housing|upkeep)$/.exec(i.id)?.[0] ?? '');
       ids.set(i.id, id);
       return { ...i, id };
     });
@@ -382,5 +384,13 @@ export function absorbDue(plan: Plan, life: Life, today: string): { plan: Plan; 
   const { due } = splitDue(plan, currentPath(life), today);
   const paths = life.paths.map((p) => splitDue(plan, p, today).rest);
   if (paths.every((p, i) => p.length === life.paths[i]!.length)) return { plan, life };
-  return { plan: settle(applyLife(plan, due)).plan, life: { ...life, paths } };
+  const retire = currentPath(life).find((c) => c.kind === 'retire' && !due.includes(c));
+  if (!retire || due.length === 0)
+    return { plan: settle(applyLife(plan, due)).plan, life: { ...life, paths } };
+  // What is due was worked out with the end of work that was decided, so it is laid on that.
+  // The decision itself is still ahead: it is taken out again and stays in its path.
+  const { plan: lived, steps } = layLife(plan, [retire, ...due]);
+  const stopAt = steps.find((s) => s.choice === retire)!;
+  const back = stopAt.blocked ? lived : undoStopWorkingAt(lived, stopAt.values['age']!, plan);
+  return { plan: settle(back).plan, life: { ...life, paths } };
 }

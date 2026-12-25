@@ -1,0 +1,72 @@
+[
+  {
+    "line": "let homeOwned = homeValue > 0 && buyMonth === null;",
+    "changed": "let homeOwned = homeValue >= 0 && buyMonth === null;",
+    "why": "A home worth nothing adds nothing"
+  },
+  {
+    "line": "if (cash > 0) flows.interest = cash * cashGrowth;",
+    "changed": "if (cash >= 0) flows.interest = cash * cashGrowth;",
+    "why": "No cash earns no interest"
+  },
+  {
+    "line": "if (!d.started || d.owed <= 0) continue;",
+    "changed": "if (!d.started || d.owed < 0) continue;",
+    "why": "A repaid loan takes a payment of 0"
+  },
+  {
+    "line": "if (!d.started || d.owed <= 0) continue;",
+    "changed": "if (!d.started && d.owed <= 0) continue;",
+    "why": "A loan that has not started owes 0"
+  },
+  {
+    "line": "if (home && !homeOwned && homeValue > 0 && age === buyMonth) {",
+    "changed": "if (home && !homeOwned && homeValue >= 0 && age === buyMonth) {",
+    "why": "A home worth nothing costs nothing"
+  },
+  {
+    "line": "if (flows.plannedContributions > 0 && cash > 0) {",
+    "changed": "if (flows.plannedContributions >= 0 && cash > 0) {",
+    "why": "Nothing planned, nothing saved"
+  },
+  {
+    "line": "if (flows.plannedContributions > 0 && cash > 0) {",
+    "changed": "if (flows.plannedContributions > 0 && cash >= 0) {",
+    "why": "No cash, nothing saved"
+  },
+  {
+    "line": "if (cash < 0) {",
+    "changed": "if (cash <= 0) {",
+    "why": "Selling to cover 0 sells nothing"
+  },
+  {
+    "line": "bufferMonths: monthlySpending > EPSILON ? Math.max(0, plan.cash) / monthlySpending : null,",
+    "changed": "bufferMonths: monthlySpending >= EPSILON ? Math.max(0, plan.cash) / monthlySpending : null,",
+    "why": "Exactly half a cent"
+  },
+  {
+    "line": "reducedSavingMonths: months.filter((p) => p.plannedContributions - p.contributions > EPSILON)",
+    "changed": "reducedSavingMonths: months.filter((p) => p.plannedContributions - p.contributions >= EPSILON)",
+    "why": "Exactly half a cent"
+  },
+  {
+    "line": "const last = points.findLastIndex((p) => p.debt > EPSILON);",
+    "changed": "const last = points.findLastIndex((p) => p.debt >= EPSILON);",
+    "why": "Exactly half a cent"
+  },
+  {
+    "line": "if (p.cash < -EPSILON) {",
+    "changed": "if (p.cash <= -EPSILON) {",
+    "why": "Exactly half a cent"
+  },
+  {
+    "line": "if (eventAge * 12 >= nowMonths) return eventAge * 12;",
+    "changed": "if (eventAge * 12 > nowMonths) return eventAge * 12;",
+    "why": "On the birthday both lines give the same month"
+  },
+  {
+    "line": "if (month < 1 || month > 12 || day < 1) return false;",
+    "changed": "if (month < 1 && month > 12 || day < 1) return false;",
+    "why": "A month that does not exist has no length, so no day fits it"
+  }
+]

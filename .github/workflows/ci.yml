@@ -29,7 +29,7 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
+      - run: pnpm test:coverage
       - name: Unit tests in other time zones
         run: pnpm test:tz
       - name: Known vulnerabilities in shipped code

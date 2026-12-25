@@ -1,8 +1,8 @@
 import { curveLinear } from '@visx/curve';
 import { scaleLinear } from '@visx/scale';
 import { AreaClosed, LinePath } from '@visx/shape';
-import { ChevronDown, ImageDown, Plus, type LucideIcon } from 'lucide-react';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { ImageDown, Plus, type LucideIcon } from 'lucide-react';
+import { useId, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { toast } from 'sonner';
 import type { Evaluation, Plan } from '../engine';
 import { money, roughMoney, shortMoney, years } from '../ui/format';
@@ -10,18 +10,10 @@ import { useStore } from '../state/store';
 import { workSpan } from '../state/trial';
 import { Button, Card, Choice, Details, EuroChoice } from '../ui/kit';
 import { useMediaQuery } from '../ui/route';
+import { ChartEvents, ChartTable, Swatch } from './chart-parts';
+import { ALL_KEYS, SERIES, useSize } from './chart-series';
 import { chartRows, drawnRows, placeLabels, type Key, type Row } from './chart-rows';
 import { lifeEvents } from './events';
-
-/** Validated for colour-blind separation and contrast on white; see docs/DESIGN.md. */
-const SERIES = {
-  spendable: { label: 'Spendable money', color: '#0e8a6d', dash: undefined },
-  cautious: { label: 'Cautious case', color: '#0e8a6d', dash: '2 3' },
-  netWorth: { label: 'Net worth', color: '#4a3aa7', dash: undefined },
-  debt: { label: 'Debts', color: '#c98500', dash: undefined },
-  before: { label: 'Without changes', color: '#6b7a74', dash: undefined },
-} as const;
-const ALL_KEYS = Object.keys(SERIES) as Key[];
 
 type Range = 'ten' | 'retirement' | 'all';
 
@@ -401,6 +393,7 @@ export function Chart({
                     >
                       {words.map((word, n) => (
                         <tspan key={n} x={b.from + b.width / 2} dy={n * 15 * textScale}>
+                          {n > 0 && ' '}
                           {word}
                         </tspan>
                       ))}
@@ -479,83 +472,15 @@ export function Chart({
           <EuroChoice className="lg:ml-auto" />
         </div>
 
-        {events.length > 0 && (
-          <div className="mt-4">
-            <h3 className="font-bold">What changes and when</h3>
-            <ul className="mt-1">
-              {events.map((e, i) => (
-                <li key={i}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (e.ageMonths > last.ageMonths) setRange('all');
-                      setPicked(e.ageMonths - now);
-                      if (!matchMedia('(min-width: 1024px)').matches)
-                        card.current?.scrollIntoView({ block: 'nearest' });
-                    }}
-                    className="-mx-2 flex min-h-[44px] w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1 text-left hover:bg-muted"
-                  >
-                    <span className="shrink-0 rounded-md bg-muted px-2 py-0.5 text-sm font-semibold tabular-nums">
-                      Age {years(e.ageMonths)}
-                    </span>
-                    <span className="min-w-0 break-words">{e.text}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        <details className="mt-3 text-sm">
-          <summary className="flex min-h-[44px] cursor-pointer items-center gap-2 text-base font-semibold text-primary">
-            Show the figures as a table
-            <ChevronDown aria-hidden className="chevron h-5 w-5 transition-transform" />
-          </summary>
-          <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Figures by age">
-            <table className="w-full text-right tabular-nums">
-              <thead>
-                <tr>
-                  <th scope="col" className="py-1 text-left">
-                    Age
-                  </th>
-                  {KEYS.map((k) => (
-                    <th key={k} scope="col" className="py-1 pl-3">
-                      {nameOf(k)}
-                    </th>
-                  ))}
-                  {gap && (
-                    <th scope="col" className="py-1 pl-3">
-                      Missing
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
-                {all
-                  .filter((r, i) => i === 0 || i === all.length - 1 || r.ageMonths % 60 === 0)
-                  .map((r) => (
-                    <tr key={r.ageMonths} className="border-t border-border">
-                      <th scope="row" className="py-1 text-left font-medium">
-                        {years(r.ageMonths)}
-                      </th>
-                      {KEYS.map((k) => (
-                        <td key={k} className="py-1 pl-3">
-                          {r.ageMonths === now ? money(r[k]) : roughMoney(r[k], 3)}
-                        </td>
-                      ))}
-                      {gap && (
-                        <td className="py-1 pl-3">
-                          {r.short
-                            ? `${roughMoney(r.short.amount)}${r.short.monthly ? ' a month' : ''}`
-                            : '–'}
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
+        <ChartEvents
+          events={events}
+          onPick={(ageMonths) => {
+            if (ageMonths > last.ageMonths) setRange('all');
+            setPicked(ageMonths - now);
+            if (!wide) card.current?.scrollIntoView({ block: 'nearest' });
+          }}
+        />
+        <ChartTable rows={all} keys={KEYS} nameOf={nameOf} gap={gap !== undefined} />
         <div className="mt-2">
           <Button variant="secondary" onClick={saveImage}>
             <ImageDown aria-hidden className="h-5 w-5" />
@@ -565,39 +490,4 @@ export function Chart({
       </Details>
     </Card>
   );
-}
-
-function Swatch({ k }: { k: Key }) {
-  return (
-    <svg width={16} height={8} aria-hidden className="shrink-0 self-center">
-      <line
-        x2={16}
-        y1={4}
-        y2={4}
-        stroke={SERIES[k].color}
-        strokeWidth={3}
-        strokeDasharray={SERIES[k].dash}
-      />
-    </svg>
-  );
-}
-
-function useSize() {
-  const ref = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 320, height: 240, textScale: 1 });
-  // Before the first paint, so the chart never shows at the wrong width.
-  useLayoutEffect(() => {
-    const el = ref.current!;
-    const measure = () => {
-      // Axis labels follow the reader's text size, up to 200%.
-      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-      const textScale = Math.min(2, Math.max(1, rem / 16));
-      setSize({ width: el.clientWidth, height: el.clientHeight, textScale });
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(el);
-    measure();
-    return () => observer.disconnect();
-  }, []);
-  return { ref, ...size };
 }

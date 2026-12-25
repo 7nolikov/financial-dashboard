@@ -150,6 +150,15 @@ details[open] > summary .chevron {
   transform: rotate(180deg);
 }
 
+.appear-late {
+  animation: appear 0s 0.3s both;
+}
+@keyframes appear {
+  from {
+    visibility: hidden;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;

@@ -5,7 +5,7 @@ import {
   SlidersHorizontal,
   type LucideIcon,
 } from 'lucide-react';
-import { Suspense, lazy, useEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useEffect, useRef, type ReactNode } from 'react';
 import { Toaster, toast } from 'sonner';
 import { ENTITY, isListName, isSettingsName } from './components/entities';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -20,16 +20,24 @@ import { useShown } from './state/shown';
 import { useStorageStatus, useStore } from './state/store';
 import { planFromHash } from './state/transfer';
 import { Button, Notice, Sheet } from './ui/kit';
+import { lazyScreen } from './ui/lazy-screen';
 import { goBack, navigate, useMediaQuery, usePath } from './ui/route';
 
 /** Loaded right after the first screen, so that screen stays small and the rest opens at once. */
 const loadWhatIf = () => import('./screens/WhatIf');
-const WhatIf = lazy(() => loadWhatIf().then((m) => ({ default: m.WhatIf })));
+const WhatIf = lazyScreen(loadWhatIf, (m) => m.WhatIf);
 
 const loadLife = () => import('./screens/LifeSheets');
-const LifeCatalogue = lazy(() => loadLife().then((m) => ({ default: m.LifeCatalogue })));
-const ChoiceEditor = lazy(() => loadLife().then((m) => ({ default: m.ChoiceEditor })));
-const Compare = lazy(() => loadLife().then((m) => ({ default: m.Compare })));
+const LifeCatalogue = lazyScreen(loadLife, (m) => m.LifeCatalogue);
+const ChoiceEditor = lazyScreen(loadLife, (m) => m.ChoiceEditor);
+const Compare = lazyScreen(loadLife, (m) => m.Compare);
+
+/** Shown only when a screen takes a moment, so that it does not flash. */
+const Loading = () => (
+  <p role="status" className="appear-late p-5 text-sm text-muted-foreground">
+    Loading…
+  </p>
+);
 
 type Tab = 'result' | 'what-if' | 'plan';
 const TABS: { id: Tab; path: string; label: string; icon: LucideIcon }[] = [
@@ -60,18 +68,18 @@ function usePlanLinks() {
 }
 
 const loadStart = () => import('./screens/Start');
-const Start = lazy(() => loadStart().then((m) => ({ default: m.Start })));
+const Start = lazyScreen(loadStart, (m) => m.Start);
 const loadEditor = () => import('./screens/Editor');
-const BalancesEditor = lazy(() => loadEditor().then((m) => ({ default: m.BalancesEditor })));
-const HomeEditor = lazy(() => loadEditor().then((m) => ({ default: m.HomeEditor })));
-const ItemEditor = lazy(() => loadEditor().then((m) => ({ default: m.ItemEditor })));
-const SettingsEditor = lazy(() => loadEditor().then((m) => ({ default: m.SettingsEditor })));
+const BalancesEditor = lazyScreen(loadEditor, (m) => m.BalancesEditor);
+const HomeEditor = lazyScreen(loadEditor, (m) => m.HomeEditor);
+const ItemEditor = lazyScreen(loadEditor, (m) => m.ItemEditor);
+const SettingsEditor = lazyScreen(loadEditor, (m) => m.SettingsEditor);
 const loadExamples = () => import('./screens/Examples');
-const Examples = lazy(() => loadExamples().then((m) => ({ default: m.Examples })));
+const Examples = lazyScreen(loadExamples, (m) => m.Examples);
 const loadExtras = () => import('./screens/Extras');
-const Menu = lazy(() => loadExtras().then((m) => ({ default: m.Menu })));
-const Share = lazy(() => loadExtras().then((m) => ({ default: m.Share })));
-const Help = lazy(() => loadExtras().then((m) => ({ default: m.Help })));
+const Menu = lazyScreen(loadExtras, (m) => m.Menu);
+const Share = lazyScreen(loadExtras, (m) => m.Share);
+const Help = lazyScreen(loadExtras, (m) => m.Help);
 
 type View = { tab?: Tab; title: string; parent: string; body: ReactNode };
 
@@ -168,7 +176,7 @@ function Shell() {
   const result = waiting ? (
     <AskBalances />
   ) : lived && tab === 'what-if' ? (
-    <Suspense fallback={null}>
+    <Suspense fallback={<Loading />}>
       <WhatIf lived={lived} />
     </Suspense>
   ) : lived ? (
@@ -185,7 +193,7 @@ function Shell() {
 
   const main =
     step !== null ? (
-      <Suspense fallback={null}>
+      <Suspense fallback={<Loading />}>
         <Start step={step} />
       </Suspense>
     ) : wide || !tabBody ? (
@@ -239,7 +247,7 @@ function Shell() {
 
       {sheet ? (
         <Sheet key={path} title={sheet.title} onClose={() => goBack(sheet.parent)}>
-          <Suspense fallback={null}>{sheet.body}</Suspense>
+          <Suspense fallback={<Loading />}>{sheet.body}</Suspense>
         </Sheet>
       ) : (
         wide &&
@@ -352,7 +360,7 @@ function AskBalances() {
         The old version guessed what you have today. The new one starts from your real balances, so
         please enter them once. Your income, spending and debts were kept.
       </p>
-      <Suspense fallback={null}>
+      <Suspense fallback={<Loading />}>
         <BalancesEditor plan={plan} onDone={() => navigate('/')} />
       </Suspense>
       <Button variant="secondary" className="w-full" onClick={() => navigate('/menu')}>

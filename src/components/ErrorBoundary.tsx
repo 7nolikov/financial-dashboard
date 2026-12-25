@@ -1,5 +1,5 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { STORAGE_KEY } from '../state/store';
+import { STORAGE_KEY, readStored } from '../state/store';
 import { download } from '../state/transfer';
 import { Button } from '../ui/kit';
 
@@ -17,7 +17,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { failed: 
 
   override render() {
     if (!this.state.failed) return this.props.children;
-    const stored = localStorage.getItem(STORAGE_KEY);
+    const stored = readStored(STORAGE_KEY);
     return (
       <div className="mx-auto max-w-md space-y-4 p-6">
         <h1 className="text-2xl font-bold">Something went wrong</h1>

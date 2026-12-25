@@ -52,6 +52,11 @@ export default [
     },
   },
   {
+    // ADR-0012, Q13: a file someone can still read in one sitting.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: { 'max-lines': ['error', 500] },
+  },
+  {
     // ADR-0002: the engine is pure. No UI, no store, no browser, no clock.
     files: ['src/engine/**/*.ts'],
     rules: {

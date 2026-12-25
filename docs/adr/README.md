@@ -16,6 +16,7 @@ UI copy contradicts an accepted record, the record wins and the other text is a 
 | [0009](0009-honest-first-answer.md)            | A first answer that is close to the full one     | Accepted |
 | [0010](0010-whole-life-and-big-decisions.md)   | A whole life and its big decisions               | Accepted |
 | [0011](0011-decisions-that-can-be-paid-for.md) | Decisions that can be paid for                   | Accepted |
+| [0012](0012-completed-state.md)                | The completed state                              | Accepted |
 
 ## Rules
 
