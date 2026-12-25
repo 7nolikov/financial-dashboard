@@ -28,32 +28,53 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
     test.setTimeout(90_000);
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
-    page.on('console', (m) => m.type() === 'error' && problems.push(m.text()));
+    page.on('console', (m) => {
+      // Safari does not know this key, which is there for the keyboard on Android (M6).
+      if (m.type() === 'error' && !/"interactive-widget" not recognized/.test(m.text()))
+        problems.push(m.text());
+    });
     page.on('dialog', (d) => void d.dismiss());
     await open(page, seed);
     const d = dice(seed + 900);
     const done: string[] = [];
     for (let i = 0; i < 80; i++) {
-      const top = (await page.getByRole('dialog').count()) ? '[role=dialog]' : 'body';
-      const things = page.locator(
-        ['button:enabled', 'a[href^="#"]', 'summary', 'input:not([type=file])', 'select']
-          .map((s) => `${top} ${s}:visible`)
-          .join(', '),
-      );
-      const count = await things.count();
-      expect(count, `nothing to press after ${done.join(' > ')}`).toBeGreaterThan(0);
+      // Counted again until there is something: a view may just be opening or closing.
+      const find = async () => {
+        const top = (await page.getByRole('dialog').count()) ? '[role=dialog]' : 'body';
+        const things = page.locator(
+          ['button:enabled', 'a[href^="#"]', 'summary', 'input:not([type=file])', 'select']
+            .map((x) => `${top} ${x}:visible`)
+            .join(', '),
+        );
+        return { things, count: await things.count() };
+      };
+      let { things, count } = await find();
+      await expect
+        .poll(async () => ({ things, count } = await find()).count, {
+          message: `nothing to press after ${done.slice(-8).join(' > ')}`,
+        })
+        .toBeGreaterThan(0);
       const thing = things.nth(d.pick(0, count - 1));
-      const what = await thing.evaluate((el) => ({
-        tag: el.tagName,
-        type: el.getAttribute('type'),
-        name: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40),
-      }));
+      const what = await thing
+        .evaluate(
+          (el) => ({
+            tag: el.tagName,
+            type: el.getAttribute('type'),
+            name: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 40),
+          }),
+          undefined,
+          { timeout: 2000 },
+        )
+        .catch(() => null);
+      // It went away with a view that was just closing.
+      if (!what) continue;
       done.push(`${what.tag} ${what.name}`);
       // Sharing leaves the app, which is not what this is about.
       if (/share|copy|WhatsApp|e-?mail|download|file|image|calendar/i.test(what.name)) continue;
       const act = async () => {
         if (what.tag === 'SELECT') return thing.selectOption({ index: 0 }, { timeout: 2000 });
-        if (what.type === 'range') return thing.press(d.one(['End', 'Home', 'ArrowRight']));
+        if (what.type === 'range')
+          return thing.press(d.one(['End', 'Home', 'ArrowRight']), { timeout: 2000 });
         if (what.tag === 'INPUT' && what.type !== 'checkbox' && what.type !== 'radio')
           return thing.fill(
             what.type === 'date' ? '1980-01-01' : d.one(['', '0', '55', '1.200,50', 'abc']),
@@ -63,7 +84,11 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
       };
       // Something that was just covered or replaced is not a defect.
       await act().catch(() => undefined);
-      if (d.chance(0.08)) await page.goBack().catch(() => undefined);
+      // Not `goBack`: in WebKit it waits for a page load that a change of screen never causes.
+      if (d.chance(0.08)) {
+        await page.evaluate(() => history.back()).catch(() => undefined);
+        await page.waitForTimeout(200);
+      }
       if (!page.url().includes('/financial-dashboard/')) await page.goto('./');
       // A screen may load for a moment, but never stays empty.
       await expect
@@ -75,6 +100,7 @@ for (const seed of [1, 2, 3, 4, 5, 6]) {
       expect(text, done.slice(-5).join(' > ')).not.toMatch(/NaN|undefined|Infinity|\[object|€-/);
     }
     await expectNoSidewaysScroll(page);
+    expect(done.length, 'most presses found something').toBeGreaterThan(60);
     expect(problems, done.slice(-8).join(' > ')).toEqual([]);
   });
 }
@@ -205,7 +231,8 @@ test('a decision can be made with the keyboard alone (Q7)', async ({ page, brows
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByTestId('life-decisions')).toContainText('Have a child');
   // Escape closes a view, and the focus is not lost.
-  await tabTo(/Have a child/);
+  // Firefox also stops at the scrolling area, whose text holds every name on the page.
+  await tabTo(/^Have a child/);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog')).toBeVisible();
   await page.keyboard.press('Escape');
