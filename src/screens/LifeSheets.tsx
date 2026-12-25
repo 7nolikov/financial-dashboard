@@ -6,6 +6,7 @@ import { LIFE_ICONS } from '../components/life-icons';
 import { LifeLines } from '../components/LifeLines';
 import { evaluate, outlook, type Evaluation, type Plan } from '../engine';
 import { answerOf, impact, missingIn, tightest } from '../state/answer';
+import { earliestAge, fitOf, shortageText, wayOut, type Fit } from '../state/fit';
 import { lastsUntil } from '../state/lasts';
 import {
   KINDS,
@@ -13,6 +14,7 @@ import {
   blockedNow,
   currentPath,
   describeKind,
+  incomeAt,
   layLife,
   paramText,
   paramsFor,
@@ -28,7 +30,7 @@ import {
 import { testLife } from '../state/lived';
 import { useShown } from '../state/shown';
 import { newId } from '../state/validate';
-import { roughMoney, years } from '../ui/format';
+import { money, roughMoney, years } from '../ui/format';
 import { Button, Card, Details, IconBadge, Notice } from '../ui/kit';
 import { goBack, navigate } from '../ui/route';
 import { Slider } from '../ui/slider';
@@ -130,9 +132,14 @@ function Editor({
 }) {
   const [id] = useState(() => saved?.id ?? newId());
   /** Only what this person set: the rest follows the plan. */
-  const [set, setSet] = useState<Values>(
-    () => saved?.values ?? (Number.isFinite(age) && age > 0 ? { age } : {}),
-  );
+  const [set, setSet] = useState<Values>(() => {
+    if (saved) return saved.values;
+    if (Number.isFinite(age) && age > 0) return { age };
+    // A home starts at the first age at which it can be paid for, if there is one.
+    const first =
+      kind === 'home' ? earliestAge(base, currentPath(life), { id, kind, values: {} }) : null;
+    return first === null ? {} : { age: first };
+  });
   const { title, note, test } = describeKind(kind);
   const others = useMemo(() => currentPath(life).filter((c) => c.id !== id), [life, id]);
   const before = useMemo(() => {
@@ -158,9 +165,18 @@ function Editor({
       blocked: laid.steps.find((s) => s.choice.id === id)!.blocked,
     };
   }, [base, others, id, kind, live]);
-  const effect = impact(before.evaluation, after.evaluation, after.plan);
+  const effect = impact(before.evaluation, after.evaluation, after.plan, test);
+  const fit = useMemo(
+    () =>
+      fitOf(base, [...others, { id, kind, values: JSON.parse(live) as Values }], {
+        id,
+        kind,
+        values: JSON.parse(live) as Values,
+      }),
+    [base, others, id, kind, live],
+  );
   const { expected } = after.evaluation;
-  const answer = answerOf(expected.results, base.planningAge);
+  const answer = answerOf(expected, base.planningAge);
   const known = outlook(after.plan, after.evaluation) !== 'unknown';
 
   const save = () => {
@@ -209,7 +225,7 @@ function Editor({
                   <>
                     <p className="font-bold">
                       {answer.passing
-                        ? 'Money short for '
+                        ? 'Money falls short '
                         : `Money lasts ${answer.text.startsWith('age') ? 'until ' : ''}`}
                       {answer.text}
                     </p>
@@ -230,6 +246,10 @@ function Editor({
         </Card>
       </div>
       <h2 className="sr-only">{title}</h2>
+      {known && !after.blocked && fit && (
+        <FitCard kind={kind} fit={fit} onTry={(v) => setSet((s) => ({ ...s, ...v }))} />
+      )}
+      {kind === 'home' && !after.blocked && <LoanFacts plan={after.plan} id={id} />}
       <p className="text-sm text-muted-foreground">{note}</p>
       <Card className="space-y-3">
         {params.filter((p) => !p.more).map(slider)}
@@ -262,6 +282,56 @@ function Editor({
   );
 }
 
+/** Says what is missing on the day, and offers what would work instead. */
+function FitCard({
+  kind,
+  fit,
+  onTry,
+}: {
+  kind: ChoiceKind;
+  fit: Fit;
+  onTry: (change: Values) => void;
+}) {
+  return (
+    <Notice tone="warning">
+      <p data-testid="fit">
+        <strong>{shortageText(fit)}</strong> {wayOut(kind, fit)}
+      </p>
+      {(fit.age !== null || fit.size) && (
+        <div className="flex flex-wrap gap-2">
+          {fit.age !== null && (
+            <Button variant="secondary" onClick={() => onTry({ age: fit.age! })}>
+              Try at {fit.age}
+            </Button>
+          )}
+          {fit.size && (
+            <Button variant="secondary" onClick={() => onTry(fit.size!.change)}>
+              Try {money(fit.size.value)}
+            </Button>
+          )}
+        </div>
+      )}
+    </Notice>
+  );
+}
+
+/** What a bank will look at. Whether it agrees is for the bank to say. */
+function LoanFacts({ plan, id }: { plan: Plan; id: string }) {
+  const loan = plan.debts.find((d) => d.id.includes(id));
+  const age = plan.home?.buyAge;
+  if (!loan || age === undefined) return null;
+  const pay = incomeAt(plan, age);
+  return (
+    <p className="text-sm" data-testid="loan">
+      You borrow <strong>{money(loan.balance)}</strong>, {percentOf(loan.balance, plan.home!.value)}{' '}
+      of the price, and repay <strong>{money(loan.payment)} a month</strong>
+      {pay > 0 && `, ${percentOf(loan.payment, pay)} of the income then`}. Ask a bank early whether
+      it lends that much.
+    </p>
+  );
+}
+const percentOf = (part: number, whole: number) => `${Math.round((part / whole) * 100)}%`;
+
 const NAMES = ['Path A', 'Path B'];
 
 type Side = { path: Path; plan: Plan; evaluation: Evaluation };
@@ -278,8 +348,8 @@ function hardest({ evaluation, plan }: Side): string {
 }
 
 const lasting = (e: Evaluation['expected'], goal: number) => {
-  const a = answerOf(e.results, goal);
-  return a.passing ? `Short for ${a.text}` : a.text.charAt(0).toUpperCase() + a.text.slice(1);
+  const a = answerOf(e, goal);
+  return a.passing ? `Falls short ${a.text}` : a.text.charAt(0).toUpperCase() + a.text.slice(1);
 };
 const at = ({ evaluation }: Side, month: number, of: 'spendable' | 'netWorth') => {
   const { points } = evaluation.expected;

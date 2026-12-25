@@ -44,5 +44,9 @@ export function testLife(
   const laid = layLife(base, [...path, test]);
   const step = laid.steps.find((s) => s.choice.id === test.id)!;
   const after = evaluate(laid.plan);
-  return { step, evaluation: after, effect: step.blocked ? null : impact(evaluation, after, plan) };
+  return {
+    step,
+    evaluation: after,
+    effect: step.blocked ? null : impact(evaluation, after, plan, true),
+  };
 }

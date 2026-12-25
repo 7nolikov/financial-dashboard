@@ -84,7 +84,7 @@ export function WhatIf({ lived }: { lived: Lived }) {
 }
 
 const lasts = (e: Evaluation, plan: Plan, which: 'expected' | 'cautious' = 'expected') =>
-  answerOf(e[which].results, plan.planningAge);
+  answerOf(e[which], plan.planningAge);
 
 /** What else a change does, for when the age alone would look as if it did nothing. */
 function effect(plan: Plan, tried: Plan, before: Evaluation, after: Evaluation): string | null {
@@ -125,7 +125,7 @@ function Outcome({
   const empty = isEmpty(trial);
   const [was, now] = [lasts(before, plan), lasts(after, plan)];
   const lead = now.passing
-    ? 'Money is short for'
+    ? 'Money falls short'
     : now.until === Infinity || now.soon
       ? 'Money lasts'
       : 'Money lasts until';
@@ -151,7 +151,7 @@ function Outcome({
               )}
             </h1>
             <p className="text-sm text-muted-foreground">
-              Cautious case: {worst.passing && 'short for '}
+              Cautious case: {worst.passing && 'falls short '}
               {worst.text}
             </p>
           </div>

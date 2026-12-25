@@ -1,4 +1,5 @@
 import type { Evaluation, MonthPoint, Shortfall } from '../engine';
+import { isAtOnce } from '../state/answer';
 import { isLong, missingAt } from '../state/lasts';
 import type { LifeEvent } from './events';
 
@@ -26,7 +27,12 @@ export function chartRows(
   return expected.points.map((p, i) => {
     const c = cautious.points[i]!;
     const gap = shortfalls.find((s) => within(p.ageMonths, s));
-    const monthly = gap && isLong(gap) ? missingAt(expected.points, i - 1, mode) : 0;
+    // One payment that cannot be made is a sum. Only a lasting shortage goes on as a monthly one.
+    const isSum =
+      gap !== undefined &&
+      isAtOnce(expected.points, gap) &&
+      (!gap.lasting || p.ageMonths === gap.startAgeMonths + 1);
+    const monthly = gap && !isSum && isLong(gap) ? missingAt(expected.points, i - 1, mode) : 0;
     return {
       ageMonths: p.ageMonths,
       short: gap

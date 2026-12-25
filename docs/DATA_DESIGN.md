@@ -52,7 +52,8 @@ All other amounts in `src/state/examples.ts` are round illustrations, not statis
 Do not adjust an example to make its result more dramatic.
 
 The starting amounts of big decisions are round illustrations too. Fees of 8%, upkeep of 1% a year and a loan at 3.5%
-are places to start, because these differ widely between countries.
+are places to start, because these differ widely between countries. A home starts at €200,000 with €40,000 from savings,
+at the first age at which that can be paid for.
 
 There are seven: renter, homeowner, parent, between jobs, costly debts, near retirement and pensioner. They are
 chosen so that most people find a life like theirs, not to show a result. Each has a decision ahead. What a description says must follow

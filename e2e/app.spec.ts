@@ -526,6 +526,7 @@ test('the desktop result fits without page scroll (U6)', async ({ page }) => {
 
 test('chart: buttons, slider and series', async ({ page }) => {
   await startPlan(page);
+  if (isPhone(page)) await openDetails(page, 'More lines, dates and a table');
   await page.getByRole('button', { name: '10 years' }).click();
   await page.getByRole('slider', { name: 'Look at age' }).fill('120');
   await expect(page.getByText('Age 50', { exact: true }).first()).toBeVisible();
@@ -857,4 +858,45 @@ test('a form asks for little, and keeps the rest at hand', async ({ page }) => {
   await expect(page.getByLabel('Stops at age')).toBeVisible();
   await page.goto('./#/plan/incomes/new-pension');
   await expect(page.getByRole('dialog', { name: 'Add state pension' })).toBeVisible();
+});
+
+test('a home that cannot be paid for says so, and offers what works (W25)', async ({ page }) => {
+  await startPlan(page, {
+    birth: '1992-04-10',
+    pay: '2300',
+    spending: '1950',
+    savings: '15000',
+    pension: '1200',
+  });
+  await page.getByRole('button', { name: 'Buy a home' }).click();
+  const fit = page.getByTestId('fit');
+  // The form starts at an age that works.
+  await expect(page.getByTestId('loan')).toContainText('80% of the price');
+  await expect(fit).toHaveCount(0);
+  await page.getByRole('slider', { name: 'Your age then' }).fill('37');
+  await expect(fit).toContainText(/At 37 about €[\d,]+ is missing at once\. From \d+/);
+  await expect(page.getByTestId('life-impact')).toContainText('Not enough money at 37');
+  await page.getByRole('button', { name: 'Add to my life' }).click();
+  await expect(page.getByTestId('money-lasts')).toContainText('at age 37');
+  await expect(page.getByTestId('next-step')).toContainText('“Buy a home” does not fit yet');
+  await page.getByRole('button', { name: 'Change this decision' }).click();
+  await page.getByRole('button', { name: /^Try at \d+/ }).click();
+  await expect(fit).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByTestId('next-step')).not.toContainText('does not fit yet');
+});
+
+test('the first phone screen shows the answer, the decisions and the line (W27)', async ({
+  page,
+}) => {
+  test.skip(!isPhone(page), 'The desktop shows everything at once');
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('./');
+  await expect(page.getByTestId('money-lasts')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByTestId('life-strip')).toBeVisible();
+  const bar = (await page.getByRole('button', { name: 'Start my plan' }).boundingBox())!;
+  const strip = (await page.getByTestId('life-strip').boundingBox())!;
+  const chart = (await page.getByRole('img', { name: /^Line chart/ }).boundingBox())!;
+  expect(strip.y + strip.height).toBeLessThan(bar.y);
+  expect(bar.y - chart.y).toBeGreaterThan(chart.height / 2);
 });

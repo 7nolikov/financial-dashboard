@@ -19,6 +19,7 @@ Not a finished product. A working, deployed sandbox.
 - What if: move sliders for spending, investing, work and income, and see the effect at once
 - The smallest change that reaches your goal, and one next step at a time
 - Your whole life on one chart, with 13 kinds of big decisions on it: partner, child, home, work, money
+- Whether a decision can be paid for on the day, and if not, from what age or up to what price
 - What each decision does, with and without it, and two paths side by side
 - Tests for bad luck: a lost job, illness, separation, the death of a partner, care
 - When money is tightest, how much is missing and for how long

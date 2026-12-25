@@ -175,32 +175,38 @@ export function Chart({
     keyDates.set(age, [...(keyDates.get(age) ?? []), e.text]);
   }
 
+  const period = (
+    <Choice
+      label="Period"
+      value={range}
+      onChange={setRange}
+      options={[
+        ['ten', '10 years'],
+        ...(canShowRetirement ? ([['retirement', 'To retirement']] as [Range, string][]) : []),
+        ['all', 'All'],
+      ]}
+    />
+  );
+
   return (
     <Card className="lg:!p-5 lg:flex lg:h-full lg:min-h-0 lg:flex-col lg:overflow-y-auto">
-      <div ref={card} className="bg-card lg:flex lg:min-h-[440px] lg:flex-1 lg:flex-col">
+      <div ref={card} className="flex flex-col bg-card lg:min-h-[440px] lg:flex-1">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 className="text-xl font-bold tracking-tight">Your money over time</h2>
+            <h2 className="text-lg font-bold tracking-tight lg:text-xl">Your money over time</h2>
             <p className="text-sm text-muted-foreground">
               {todaysEuros ? "At today's prices" : 'With inflation'}
             </p>
           </div>
-          <Choice
-            label="Period"
-            value={range}
-            onChange={setRange}
-            options={[
-              ['ten', '10 years'],
-              ...(canShowRetirement
-                ? ([['retirement', 'To retirement']] as [Range, string][])
-                : []),
-              ['all', 'All'],
-            ]}
-          />
+          {wide && period}
         </div>
 
         {/* Always the same height, whatever the figures, so the chart below never moves. */}
-        <div aria-live="polite" className="mt-2 text-sm" data-testid="readout">
+        <div
+          aria-live="polite"
+          className="order-1 mt-2 text-sm lg:order-none"
+          data-testid="readout"
+        >
           <p className="truncate font-semibold">
             {index === 0 ? 'Now' : `Age ${years(row.ageMonths)}`}
             {row.short && <span className="text-short"> · {missing(row.short)}</span>}
@@ -225,7 +231,20 @@ export function Chart({
           </div>
         </div>
 
-        <div ref={ref} className="relative mt-1 h-[232px] lg:h-auto lg:min-h-[200px] lg:flex-1">
+        {strip.length > 0 && (
+          <div aria-hidden className="relative mt-1 h-7 shrink-0" data-testid="life-strip">
+            {strip.map(({ at, icon: Icon }, i) => (
+              <span
+                key={i}
+                className="absolute grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 border-card bg-primary text-white"
+                style={{ left: padLeft + at }}
+              >
+                <Icon className="h-4 w-4" />
+              </span>
+            ))}
+          </div>
+        )}
+        <div ref={ref} className="relative mt-1 h-[208px] lg:h-auto lg:min-h-[200px] lg:flex-1">
           {/* Lies over the chart, on the side away from the pointer. */}
           <div
             aria-live="polite"
@@ -404,19 +423,6 @@ export function Chart({
             </g>
           </svg>
         </div>
-        {strip.length > 0 && (
-          <div aria-hidden className="relative h-7" data-testid="life-strip">
-            {strip.map(({ at, icon: Icon }, i) => (
-              <span
-                key={i}
-                className="absolute grid h-7 w-7 -translate-x-1/2 place-items-center rounded-full border-2 border-card bg-primary text-white"
-                style={{ left: padLeft + at }}
-              >
-                <Icon className="h-4 w-4" />
-              </span>
-            ))}
-          </div>
-        )}
       </div>
 
       <div className="mt-1 flex items-center gap-x-3 text-sm">
@@ -456,6 +462,7 @@ export function Chart({
       )}
 
       <Details title="More lines, dates and a table" open={wide}>
+        {!wide && period}
         <div className="mt-1 flex flex-wrap gap-2">
           {KEYS.map((k) => (
             <button

@@ -80,13 +80,13 @@ function Intro({ title, summary }: { title: string; summary: string }) {
   const setPreview = useStore((s) => s.setPreview);
   return (
     <div className="px-1 pt-1">
-      <p className="text-[1.7rem] font-bold leading-tight tracking-tight lg:text-[1.3rem]">
+      <p className="text-[1.1rem] font-bold leading-tight tracking-tight lg:text-[1.3rem]">
         Try big decisions before you make them
       </p>
       <div
         role="group"
         aria-label="Example people"
-        className="-mx-5 mt-2 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:flex-wrap lg:gap-1.5 lg:px-0"
+        className="-mx-5 mt-1 flex gap-2 overflow-x-auto px-5 py-1 lg:mx-0 lg:flex-wrap lg:gap-1.5 lg:px-0"
       >
         {EXAMPLES.map((e) => (
           <button
@@ -100,7 +100,7 @@ function Intro({ title, summary }: { title: string; summary: string }) {
           </button>
         ))}
       </div>
-      <p className="mt-1.5 text-sm text-muted-foreground">
+      <p className="mt-1 text-sm text-muted-foreground">
         <strong className="text-foreground">This is an example.</strong> {summary}.
       </p>
     </div>

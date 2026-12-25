@@ -216,6 +216,11 @@ export function Help() {
             stay.
           </li>
           <li>
+            For a home, a business, a move, a break or a big cost we check whether money is there
+            from that age until you stop working. If not, we say what is missing, and from what age
+            or up to what amount it works.
+          </li>
+          <li>
             Two paths share your numbers and tests. Only the decisions differ. We show both and do
             not say which is better.
           </li>

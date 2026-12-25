@@ -127,6 +127,16 @@ const payAt = (plan: Plan, age: number) =>
           .map(perMonth),
       );
 
+/** Regular income a month at an age, from work and everything else. */
+export const incomeAt = (plan: Plan, age: number) =>
+  payAt(plan, age) +
+  sum(
+    plan.incomes
+      .filter((i) => i.kind !== 'employment' && i.frequency !== 'once')
+      .filter((i) => (i.fromAge ?? 0) <= age && (i.toAge ?? Infinity) > age)
+      .map(perMonth),
+  );
+
 /** Years without full pay build up less of a state pension that has not started. */
 const lessPension = (plan: Plan, years: number, f: Facts): Plan => ({
   ...plan,
@@ -295,7 +305,7 @@ export const KINDS = {
       return [
         ageParam(f.age + 1, 85, f.age + 3),
         euro('price', "Price, in today's money", 1_000_000, 10_000, 200_000),
-        euro('deposit', 'Paid from savings', 500_000, 5000, Math.min(40_000, plan.cash)),
+        euro('deposit', 'Paid from savings', 500_000, 5000, 40_000),
         euro(
           'rent',
           'Rent that stops, a month',

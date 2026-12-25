@@ -13,7 +13,8 @@ import {
   type Trial,
 } from './trial';
 
-import { applyLife, type Path } from './life';
+import { fitOf, shortageText, wayOut } from './fit';
+import { applyLife, describeKind, type Path } from './life';
 import { alreadyDecided, asThingsAre, pending } from './decisions';
 import { standing } from './range';
 import type { Decision } from './validate';
@@ -89,6 +90,19 @@ export function nextSteps(
       action: { label: 'Add spending', to: '/plan/expenses/new' },
     });
     return steps;
+  }
+
+  // A decision that cannot be paid for comes first: everything after it rests on it.
+  for (const choice of path) {
+    const fit = fitOf(plan, path, choice);
+    if (!fit?.shortage.atOnce) continue;
+    steps.push({
+      id: 'decision',
+      title: `“${describeKind(choice.kind).title}” does not fit yet`,
+      text: `${shortageText(fit)} ${wayOut(choice.kind, fit)}`,
+      action: { label: 'Change this decision', to: `/life/edit/${choice.id}` },
+    });
+    break;
   }
 
   const { deficit } = f;

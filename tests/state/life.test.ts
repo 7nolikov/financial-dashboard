@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { evaluate, type Plan } from '../../src/engine';
-import { answerOf, impact, tightest } from '../../src/state/answer';
+import { answerOf, impact, isAtOnce, missingIn, tightest } from '../../src/state/answer';
 import { moveToMonth } from '../../src/state/balances';
+import { earliestAge, fitOf, shortageText, wayOut } from '../../src/state/fit';
 import { EXAMPLES } from '../../src/state/examples';
 import {
   KINDS,
@@ -48,6 +49,23 @@ describe('each decision, worked out by hand', () => {
     expect([41, 42, 44, 45, 59, 60].map((a) => at(a).expenses)).toEqual([
       1500, 2200, 2200, 1900, 1900, 1500,
     ]);
+  });
+
+  it('supporting a relative costs €300 for 5 years and then stops', () => {
+    const at = live(typical(), choice('support', { age: 50, cost: 300, years: 5 }));
+    expect([49, 50, 54, 55].map((a) => at(a).expenses)).toEqual([1500, 1800, 1800, 1500]);
+  });
+
+  it('a big cost and a gift each count once, in the month of the birthday', () => {
+    const at = live(
+      typical(),
+      choice('cost', { age: 45, cost: 10_000 }),
+      choice('gift', { age: 50, amount: 20_000 }),
+    );
+    expect([44, 45, 46].map((a) => at(a).expenses)).toEqual([1500, 11_500, 1500]);
+    expect([49, 50, 51].map((a) => at(a).income)).toEqual([2000, 22_000, 2000]);
+    // €500 left in each of 121 months, less the cost, plus the gift.
+    expect(at(50).cash).toBe(121 * 500 - 10_000 + 20_000);
   });
 
   it('a partner 3 years younger works until I am 70, then has a pension', () => {
@@ -233,9 +251,9 @@ describe('the answer about a whole life', () => {
       [choice('job', { age: 41, years: 1 })],
     );
     const e = evaluate(p);
-    expect(answerOf(e.expected.results, 95)).toMatchObject({
+    expect(answerOf(e.expected, 95)).toMatchObject({
       passing: true,
-      text: '2 years 7 months at age 41',
+      text: 'at age 41',
       until: 41 * 12 + 4,
     });
     const without = evaluate(
@@ -245,14 +263,27 @@ describe('the answer about a whole life', () => {
   });
 
   it('names the end when a short shortage comes before a lasting one', () => {
-    // €6,000 saved by 41 and €500 more that month, against a car for €7,000.
+    // €6,000 saved by 41, then €700 a month too much for a year: 3 or 4 months short, and
+    // €500 a month brings it back.
     const tight = typical({
-      expenses: [expense(1500), expense(7000, { frequency: 'once', fromAge: 41, label: 'Car' })],
+      expenses: [expense(1500), expense(1200, { fromAge: 41, toAge: 42 })],
     });
-    const answer = answerOf(evaluate(tight).expected.results, 95);
-    expect(answer.early).toMatchObject({ startAgeMonths: 41 * 12, months: 1 });
+    const answer = answerOf(evaluate(tight).expected, 95);
+    // 8 × 700 = 5,600 fits in 6,000; the ninth month does not. −2,400 needs five months.
+    expect(answer.early).toMatchObject({ startAgeMonths: 41 * 12 + 8, months: 4 + 4 });
     expect(answer.text).toMatch(/^age \d\d$/);
     expect(answer.passing).toBe(false);
+  });
+
+  it('a payment nobody can make is the answer, with the sum missing on that day', () => {
+    // €6,500 at the end of that month, against a car for €7,000.
+    const p = typical({
+      expenses: [expense(1500), expense(7000, { frequency: 'once', fromAge: 41, label: 'Car' })],
+    });
+    const { expected } = evaluate(p);
+    const answer = answerOf(expected, 95);
+    expect(answer).toMatchObject({ atOnce: true, passing: true, text: 'at age 41' });
+    expect(missingIn(expected.points, answer.gap!)).toBe('about €500 at once');
   });
 
   it('finds the tightest moment: €10,000 saved, €9,000 paid at 41', () => {
@@ -296,6 +327,94 @@ describe('for all fifty people and every decision (W18)', () => {
         if (bad) expect(effect.tone, `${text} ${effect.text}`).not.toBe('better');
         if (kind === 'gift') expect(effect.tone, `${text} ${effect.text}`).not.toBe('worse');
       }
+    }
+  });
+});
+
+describe('whether a decision can be paid for (W24)', () => {
+  it('a home, by hand: €500 a month and no savings', () => {
+    // Deposit €10,000 and 10% of €100,000 in fees: €20,000. After 40 months of €500 it is there,
+    // and the purchase comes in month 12n + 1: 37 months are not enough at 43, 49 are at 44.
+    const home = choice('home', {
+      age: 41,
+      price: 100_000,
+      deposit: 10_000,
+      fees: 10,
+      upkeep: 0,
+      rent: 600,
+    });
+    const fit = fitOf(typical(), [home], home)!;
+    // 13 × 500 = 6,500, and €600 of rent has stopped: 20,000 − 7,100 = 12,900.
+    expect(shortageText(fit)).toBe('At 41 about €13,000 is missing at once.');
+    expect(fit.age).toBe(44);
+    expect(fitOf(typical(), [home], { ...home, values: { ...home.values, age: 44 } })).toBeNull();
+    expect(wayOut('home', fit)).toMatch(/^From 44/);
+  });
+
+  it.each(PEOPLE)('what is said about $who is true', ({ plan: base }) => {
+    for (const kind of ['home', 'business', 'cost', 'move', 'break'] as const) {
+      const c = choice(kind, {});
+      const { plan: next, steps } = layLife(base, [c]);
+      if (steps[0]!.blocked) continue;
+      const [before, after] = [evaluate(base), evaluate(next)];
+      const { points, results } = after.expected;
+      const effect = impact(before, after, next);
+      const said = [effect.text, ...results.shortfalls.map((g) => missingIn(points, g))].join(' ');
+      for (const g of results.shortfalls) {
+        const p = points[g.startAgeMonths - points[0]!.ageMonths + 1]!;
+        const text = missingIn(points, g);
+        // A sum that is missing on one day is never spread over months, and the sum is right.
+        expect(/at once/.test(text), said).toBe(isAtOnce(points, g));
+        if (!isAtOnce(points, g)) continue;
+        const sum = Number(/€([\d,]+)/.exec(text)![1]!.replaceAll(',', ''));
+        expect(Math.abs(sum - -p.cash / p.index)).toBeLessThanOrEqual(
+          Math.max(5, (-p.cash / p.index) * 0.051),
+        );
+      }
+      const fit = fitOf(base, [c], c);
+      // Also when money was short before: a payment nobody can make never "changes little".
+      if (fit?.shortage.atOnce) {
+        expect(effect.tone, said).toBe('worse');
+        expect(effect.text).toMatch(/^Not enough money at \d+: about €[\d,]+ at once$/);
+        expect(shortageText(fit)).toContain(/€[\d,]+/.exec(effect.text)![0]);
+      }
+      // Whatever is offered instead really works.
+      const works = (values: Values) => {
+        const other = { ...c, values: { ...steps[0]!.values, ...values } };
+        const about = `${kind} ${JSON.stringify(values)}`;
+        expect(fitOf(base, [other], other), about).toBeNull();
+        const { plan } = layLife(base, [other]);
+        const from = other.values['age']! * 12;
+        const until = Math.max(plan.retirementAge * 12, from + 24);
+        const short = evaluate(plan).expected.results.shortfalls.filter(
+          (s) => s.startAgeMonths < until && s.startAgeMonths + s.months > from,
+        );
+        expect(short, about).toEqual([]);
+        expect(from).toBeLessThan(plan.planningAge * 12);
+      };
+      if (fit?.age != null) works({ age: fit.age });
+      if (fit?.size) works(fit.size.change);
+      if (kind === 'home') {
+        const first = earliestAge(base, [c], c);
+        if (first !== null) works({ age: first });
+      }
+    }
+  });
+
+  it.each(PEOPLE)('care is never small for $who, also when money is short already', ({ plan }) => {
+    const { plan: next, steps } = layLife(plan, [choice('care', {})]);
+    // At 94 with a plan until 95, care would start after the plan ends.
+    if (steps[0]!.blocked || steps[0]!.values['age']! >= plan.planningAge) return;
+    const effect = impact(evaluate(plan), evaluate(next), next, true);
+    expect(effect.tone).toBe('worse');
+    expect(effect.text).toMatch(/€|less|longer/);
+  });
+
+  it.each(PEOPLE)('losing a partner is never good news for $who', ({ plan: base }) => {
+    const couple = applyLife(base, [choice('partner', { age: facts(base).age })]);
+    for (const kind of ['widow', 'separate'] as const) {
+      const { plan: next } = layLife(couple, [choice(kind, {})]);
+      expect(impact(evaluate(couple), evaluate(next), next, true).tone).not.toBe('better');
     }
   });
 });

@@ -14,7 +14,7 @@ import { asThingsAre, pending } from '../state/decisions';
 import { hasPension } from '../state/next-steps';
 import { answerOf, missingIn, tightest } from '../state/answer';
 import { missingAt } from '../state/lasts';
-import { applyLife } from '../state/life';
+import { applyLife, describeKind } from '../state/life';
 import type { Lived } from '../state/lived';
 import { facts, shortAt } from '../state/trial';
 import { verdict, type Verdict } from '../state/verdict';
@@ -53,7 +53,7 @@ const yearsShort = (goal: number, startAgeMonths: number) => {
 
 /** The one answer: until what age, compared with the goal. */
 export function Headline({
-  lived: { base, path, plan, evaluation },
+  lived: { base, path, steps, plan, evaluation },
   since,
   decisions,
   rough,
@@ -79,10 +79,12 @@ export function Headline({
     today && fine(reached) && !fine(verdict(today.plan, today.evaluation)) ? 'planned' : reached;
   const goal = plan.planningAge;
   const now = expected.results.ageMonths;
-  const answer = answerOf(expected.results, goal);
+  const answer = answerOf(expected, goal);
   const { gap, early } = answer;
   const next =
     gap && expected.results.shortfalls.find((s) => s.startAgeMonths > gap.startAgeMonths);
+  /** The decision that a payment nobody can make belongs to. */
+  const cause = steps.find((s) => !s.blocked && s.values['age']! * 12 === gap?.startAgeMonths);
   const low = gap ? null : tightest(expected.points);
   const until = !answer.passing && !answer.soon;
   const missing = (month: number) => missingAt(expected.points, month - now, euros);
@@ -94,6 +96,9 @@ export function Headline({
       !hasPension(plan) &&
       'No state pension is entered, so it counts as 0.',
     gap && facts(plan).betweenJobs && 'This assumes that you find no new job.',
+    gap &&
+      path.some((c) => c.kind === 'partner' && !c.values['pension']) &&
+      'Your partner’s state pension counts as 0 until you enter it.',
     plan.home &&
       plan.home.sellAge === undefined &&
       reached !== 'holds' &&
@@ -111,11 +116,11 @@ export function Headline({
     );
   }
   return (
-    <Card className="!p-5">
+    <Card className="lg:!p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span aria-hidden className="text-sm font-medium lg:text-base text-muted-foreground">
           {answer.passing
-            ? `${waiting.length === 0 ? 'Money' : 'As decided, money'} is short for`
+            ? `${waiting.length === 0 ? 'Money' : 'As decided, money'} falls short`
             : waiting.length === 0
               ? 'Money lasts'
               : 'As decided,'}
@@ -129,7 +134,7 @@ export function Headline({
       >
         <span className="sr-only">
           {answer.passing
-            ? 'Money is short for '
+            ? 'Money falls short '
             : gap
               ? `Money lasts ${answer.soon ? '' : 'until '}about `
               : 'Money lasts '}
@@ -138,14 +143,24 @@ export function Headline({
           {gap ? answer.text : `past age ${goal}`}
         </span>
       </h1>
-      <LifeBar plan={plan} results={expected.results} />
-      <div className="mt-4 space-y-2">
+      {/* On a phone the chart right below shows the same. */}
+      <div className="hidden lg:block">
+        <LifeBar plan={plan} results={expected.results} />
+      </div>
+      <div className="mt-2 space-y-2 lg:mt-4">
         {today && <Today today={today} count={waiting.length} planned={answer.text} />}
         {state === 'noPension' && <WithPension plan={plan} />}
         {gap?.lasting && state !== 'noPension' && (
           <p>
             That is <strong>{yearsShort(goal, gap.startAgeMonths)}</strong> short of your goal of{' '}
-            {goal}. <Missing first={missing(gap.startAgeMonths)} later={missing(goal * 12)} />
+            {goal}.{' '}
+            {answer.atOnce && (
+              <>
+                First <strong>{missingIn(expected.points, gap, euros)}</strong>
+                {cause && ` for “${describeKind(cause.choice.kind).title}”`}.{' '}
+              </>
+            )}
+            <Missing first={missing(gap.startAgeMonths)} later={missing(goal * 12)} />
           </p>
         )}
         {early && (
@@ -157,20 +172,18 @@ export function Headline({
         {gap && !gap.lasting && (
           <p>
             You miss <strong>{missingIn(expected.points, gap, euros)}</strong>
+            {answer.atOnce && cause && ` for “${describeKind(cause.choice.kind).title}”`}
             {gap.startAgeMonths - now < 24 &&
-              `, starting ${gap.startAgeMonths <= now ? 'now' : `in ${duration(gap.startAgeMonths - now)}`}`}
-            . Then it recovers
+              `, ${gap.startAgeMonths <= now ? 'now' : `in ${duration(gap.startAgeMonths - now)}`}`}
+            . It takes {duration(gap.months)} to recover
             {next
-              ? `, until money falls short again at ${years(next.startAgeMonths)}`
+              ? `, and money falls short again at ${years(next.startAgeMonths)}`
               : ` and lasts past ${goal}`}
             .
           </p>
         )}
         {reached === 'holds' && (
-          <p>
-            You reach your goal of {goal}, even if investments earn 2 points less and prices rise 1
-            point faster.
-          </p>
+          <p>Also if investments earn 2 points less and prices rise 1 point faster.</p>
         )}
         {reached === 'tight' && <p>You reach your goal of {goal} if things go as expected.</p>}
         {low && (
@@ -228,10 +241,7 @@ function Today({
   /** The answer with the decisions counted in. */
   planned: string;
 }) {
-  const { gap, soon, passing, text } = answerOf(
-    today.evaluation.expected.results,
-    today.plan.planningAge,
-  );
+  const { gap, soon, passing, text } = answerOf(today.evaluation.expected, today.plan.planningAge);
   return (
     <p className="rounded-xl bg-muted p-3 text-sm" data-testid="as-things-are">
       This counts on {count === 1 ? 'a decision' : `${count} decisions`} you have not carried out
@@ -241,7 +251,7 @@ function Today({
       ) : (
         <>
           As things are today, money{' '}
-          {passing ? 'is short for ' : `lasts ${gap && !soon ? 'until ' : ''}`}
+          {passing ? 'falls short ' : `lasts ${gap && !soon ? 'until ' : ''}`}
           <strong>{text}</strong>.
         </>
       )}

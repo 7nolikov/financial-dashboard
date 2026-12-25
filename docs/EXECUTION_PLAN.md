@@ -1,6 +1,6 @@
 # Status
 
-Version 2.0.0 implements ADR-0001 to ADR-0005. Requirement status is kept in ADR-0001 and ADR-0004.
+ADR-0001 to ADR-0011 are implemented. The status of each requirement is kept in the record that sets it.
 
 ## Checked
 
@@ -16,11 +16,17 @@ Version 2.0.0 implements ADR-0001 to ADR-0005. Requirement status is kept in ADR
 - [ ] Android phone with Chrome: the same
 - [ ] One pass with VoiceOver or TalkBack
 
-## Open: needs real people
+## Postponed: needs real people
 
-- [ ] Five people without a finance background, by the criteria of W5 in ADR-0005
+The owner decided on 2026-12-25 to do this later (ADR-0011).
+
+- [ ] Five people without a finance background, by the criteria of W5 in ADR-0005 and W23 in ADR-0010
 
 ## Later
 
-- Plans for two people. This changes the stored format and needs a new ADR
+- A second person with own investments, a second home. Only after a reason from real use, with a new ADR
 - React 19, Tailwind 4 and Zustand 5, each as a separate change
+
+## Decided against
+
+- Other languages (ADR-0011) and native apps (ADR-0004)
